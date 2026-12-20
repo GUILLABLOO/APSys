@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-key - APSys 00.01 */
+key - APSys 00.05 */
 
 #ifndef KEY_H
 #define KEY_H

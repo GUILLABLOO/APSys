@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-chess - APSys 00.01 */
+chess - APSys 00.05 */
 
 #include "chess.h"
 #include "key.h"

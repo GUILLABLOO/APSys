@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-linker - APSys 00.01 */
+linker - APSys 00.05 */
 
 ENTRY(_start)
 

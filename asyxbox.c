@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-asyxbox - APSys 00.01 */
-
+asyxbox - APSys 00.05 */
 #include "asyxbox.h"
 #include "hda.h"
 #include "satasys.h"
@@ -15,10 +14,10 @@ asyxbox - APSys 00.01 */
 #include "fsc.h"
 #include "settings.h"
 #include "draw.h"
+#include "power.h"
 
 #define APSYS_FATWR       1
 #define APSYS_FSS_DIRWALK 1
-
 #if APSYS_FATWR
 #include "fatwr.h"
 #endif
@@ -35,11 +34,11 @@ asyxbox - APSys 00.01 */
 
 typedef unsigned short uint16_t;
 
-static inline void ab_outb(uint16_t p,uint8_t v){ __asm__ volatile("outb %0,%1"::"a"(v),"Nd"(p)); }
-static inline void ab_outw(uint16_t p,uint16_t v){ __asm__ volatile("outw %0,%1"::"a"(v),"Nd"(p)); }
-static inline uint8_t ab_inb(uint16_t p){ uint8_t r; __asm__ volatile("inb %1,%0":"=a"(r):"Nd"(p)); return r; }
-static inline void ab_outl(uint16_t p,uint32_t v){ __asm__ volatile("outl %0,%1"::"a"(v),"Nd"(p)); }
-static inline uint32_t ab_inl(uint16_t p){ uint32_t r; __asm__ volatile("inl %1,%0":"=a"(r):"Nd"(p)); return r; }
+static inline void ab_outb(uint16_t p,uint8_t v){ asm volatile("outb %0,%1":: "a"(v), "Nd"(p)); }
+static inline void ab_outw(uint16_t p,uint16_t v){ asm volatile("outw %0,%1":: "a"(v), "Nd"(p)); }
+static inline uint8_t ab_inb(uint16_t p){ uint8_t r; asm volatile("inb %1,%0": "=a"(r): "Nd"(p)); return r; }
+static inline void ab_outl(uint16_t p,uint32_t v){ asm volatile("outl %0,%1":: "a"(v), "Nd"(p)); }
+static inline uint32_t ab_inl(uint16_t p){ uint32_t r; asm volatile("inl %1,%0": "=a"(r): "Nd"(p)); return r; }
 
 #define NAVMAX 96
 
@@ -48,7 +47,6 @@ static int  slen(const char*s){ int n=0; while(s&&s[n])n++; return n; }
 static void scopy(char*d,const char*s,int max){
     int i=0; while(s&&s[i]&&i<max-1){ d[i]=s[i]; i++; } d[i]=0;
 }
-
 static int cmd_match(const char*s,int len,char c1,char c2){
     if(len!=2)return 0;
     return (to_lower(s[0])==c1)&&(to_lower(s[1])==c2);
@@ -91,7 +89,6 @@ static void join_path(const char*dir,const char*nm,char*out,int max){
     out[p]=0;
 }
 
-/* Aргументы =D */
 static int parse_quoted_arg(const char*cmd,int len,char*out,int max){
     int st=-1;
     for(int i=0;i<len;++i) if(cmd[i]=='<'){ st=i+1; break; }
@@ -103,6 +100,7 @@ static int parse_quoted_arg(const char*cmd,int len,char*out,int max){
     for(int i=0;i<n;++i)out[i]=cmd[st+i];
     out[n]=0; return n;
 }
+
 static int parse_named_arg(const char*cmd,int len,const char*key,char*out,int max){
     int kl=0; while(key[kl])kl++;
     for(int i=0;i+kl<=len;++i){
@@ -123,6 +121,7 @@ static int parse_named_arg(const char*cmd,int len,const char*key,char*out,int ma
     }
     return -1;
 }
+
 static int tail_arg(const char*cmd,int len,char*out,int max){
     int i=2;
     while(i<len&&cmd[i]==' ')i++;
@@ -136,6 +135,7 @@ static int tail_arg(const char*cmd,int len,char*out,int max){
     while(n>0&&out[n-1]==' ') out[--n]=0;
     return n;
 }
+
 static int str_eq_ignorecase(const char*a,const char*b,int n){
     for(int i=0;i<n;++i){
         char x=a[i],y=b[i];
@@ -146,7 +146,7 @@ static int str_eq_ignorecase(const char*a,const char*b,int n){
     return 1;
 }
 
-static int  cur_vol=-1, home_vol=-1;
+static int cur_vol=-1, home_vol=-1;
 static char cur_path[NAVMAX], home_path[NAVMAX];
 
 static void nav_init(void){
@@ -157,6 +157,7 @@ static void nav_init(void){
     home_vol=cur_vol;
     home_path[0]=0;
 }
+
 static int has_addr(const char*s){
     if(!s)return 0;
     int i=0; while(s[i]==' ')i++;
@@ -164,6 +165,7 @@ static int has_addr(const char*s){
     char c=to_lower(s[i]);
     return (c>='a'&&c<='z')&&(s[i+1]>='0'&&s[i+1]<='9')&&(s[i+2]>='0'&&s[i+2]<='9');
 }
+
 static void path_norm(char*p){
     char tmp[NAVMAX]; int n=0,i=0;
     while(p[i]){
@@ -184,6 +186,7 @@ static void path_norm(char*p){
     tmp[n]=0;
     scopy(p,tmp,NAVMAX);
 }
+
 static int nav_resolve(const char*arg,char*out,int max,int*err){
     nav_init();
     *err=0;
@@ -199,6 +202,7 @@ static int nav_resolve(const char*arg,char*out,int max,int*err){
     join_path(cur_path,arg,out,max);
     return cur_vol;
 }
+
 static void nav_where(asyxbox_ctx_t*ctx){
     char a[4]; roomfs_addr_of_vol(cur_vol,a);
     char l[128]; int p=0;
@@ -206,7 +210,7 @@ static void nav_where(asyxbox_ctx_t*ctx){
     if(cur_path[0]){ l[p++]='/'; p=str_app(l,p,cur_path); }
     l[p]=0;
     ctx->print_line(l,120,240,140);
-    if(cur_vol==home_vol && slen(cur_path)==slen(home_path) &&
+    if(cur_vol==home_vol&&slen(cur_path)==slen(home_path)&&
        str_eq_ignorecase(cur_path,home_path,slen(cur_path)))
         ctx->print_line("HOME    : YOU ARE HERE",150,150,170);
     else {
@@ -240,7 +244,7 @@ static int name_eq(const char*disk_name,const char*want){
 
 static int disk_list(int vol,const char*path,fss_dirent_t*out,int max){
     const volume_t*V=diskmgr_volume(vol);
-    if(!V||(V->fs!=FS_FAT32&&V->fs!=FS_EXT2))return -1;
+    if(!V||(V->fs!=FS_FAT32&&V->fs!=FS_EXT2&&V->fs!=FS_ASYAFS))return -1;
     if(!path||!path[0])return fss_list(vol,out,max);
 #if APSYS_FSS_DIRWALK
     unsigned long h=0;
@@ -271,13 +275,11 @@ static int disk_list(int vol,const char*path,fss_dirent_t*out,int max){
 #endif
 }
 
-/* ComeTo|CT */
 static void cmd_ct(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_init();
     char a[NAVMAX];
     int n=tail_arg(cmd,len,a,NAVMAX);
     if(n==0){ nav_where(ctx); return; }
-
     if(a[0]=='-'){
         if(n==2&&to_lower(a[1])=='t'){
             if(!cur_path[0]){
@@ -299,7 +301,6 @@ static void cmd_ct(asyxbox_ctx_t*ctx,const char*cmd,int len){
         ctx->print_line("CT FLAGS: -T (UP)  -FR (FULL RETURN)",240,110,110);
         return;
     }
-
     char p[NAVMAX]; int err;
     int v=nav_resolve(a,p,NAVMAX,&err);
     if(v<0){
@@ -334,7 +335,6 @@ static void cmd_ct(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_where(ctx);
 }
 
-/* RemovE|RE */
 static int ram_remove(int node){
     roomfs_node_t*N=roomfs_get(node);
     if(!N||!N->used)return 0;
@@ -343,6 +343,7 @@ static int ram_remove(int node){
     N->used=0; N->name[0]=0; N->parent=-1; N->vol=-1;
     return 1;
 }
+
 static void cmd_re(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_init();
     char from[NAVMAX],name[64];
@@ -371,7 +372,6 @@ static void cmd_re(asyxbox_ctx_t*ctx,const char*cmd,int len){
         ctx->print_line("RE: CANNOT REMOVE . OR ..",240,110,110);
         return;
     }
-
     char p[NAVMAX]; int err;
     int v=nav_resolve(fn>0?from:"",p,NAVMAX,&err);
     if(v<0){
@@ -382,7 +382,6 @@ static void cmd_re(asyxbox_ctx_t*ctx,const char*cmd,int len){
     path_norm(p);
     char full[160];
     join_path(p,name,full,160);
-
     int dir = p[0] ? roomfs_walk(v,p) : roomfs_peek(v);
     if(dir>=0){
         int node=roomfs_find(dir,name);
@@ -421,10 +420,8 @@ static void cmd_re(asyxbox_ctx_t*ctx,const char*cmd,int len){
     ctx->print_line("DISK WRITE LAYER OFF OR FS READ-ONLY",180,180,200);
 }
 
-/* SeeAll|SA */
 static void sa_row(asyxbox_ctx_t*ctx,const char*name,int is_dir,const char*where,
-                   unsigned short tm,unsigned short dt)
-{
+                   unsigned short tm,unsigned short dt){
     char l[80]; int p=0;
     for(int c=0;c<22&&name[c];++c)l[p++]=name[c];
     while(p<23)l[p++]=' ';
@@ -447,10 +444,12 @@ static void sa_row(asyxbox_ctx_t*ctx,const char*name,int is_dir,const char*where
     l[p]=0;
     ctx->print_line(l,is_dir?255:220,is_dir?220:220,is_dir?90:220);
 }
+
 static void sa_head(asyxbox_ctx_t*ctx){
     ctx->print_line("NAME                   TYPE WHERE CREATED",180,180,200);
     ctx->print_line("--------------------------------------------",90,90,100);
 }
+
 static void cmd_sa(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_init();
     char a[NAVMAX];
@@ -466,14 +465,13 @@ static void cmd_sa(asyxbox_ctx_t*ctx,const char*cmd,int len){
     const volume_t*V=diskmgr_volume(v);
     char addr[4]; roomfs_addr_of_vol(v,addr);
     char hdr[128]; int q=0;
-    q=str_app(hdr,q,"AT "); q=str_app(hdr,q,addr);
+    q=str_app(hdr,q,"AT  "); q=str_app(hdr,q,addr);
     if(p[0]){ hdr[q++]='/'; q=str_app(hdr,q,p); }
-    q=str_app(hdr,q,"  "); q=str_app(hdr,q,fss_fs_name(V->fs));
+    q=str_app(hdr,q,"   "); q=str_app(hdr,q,fss_fs_name(V->fs));
     if(v==roomfs_system_vol())q=str_app(hdr,q," [SYSTEM]");
     hdr[q]=0;
     ctx->print_line(hdr,120,210,255);
     sa_head(ctx);
-
     int nd=0;
     fss_dirent_t d[24];
     int got=disk_list(v,p,d,24);
@@ -481,12 +479,11 @@ static void cmd_sa(asyxbox_ctx_t*ctx,const char*cmd,int len){
         for(int i=0;i<got;++i)
             sa_row(ctx,d[i].name,d[i].is_dir,"DISK",d[i].create_time,d[i].create_date);
         nd=got;
-    } else if(got<0 && p[0]){
+    } else if(got<0&&p[0]){
         ctx->print_line("(DISK ROOM NOT WALKABLE)",180,180,200);
-    } else if(!p[0] && V->fs!=FS_FAT32 && V->fs!=FS_EXT2){
+    } else if(!p[0]&&V->fs!=FS_FAT32&&V->fs!=FS_EXT2&&V->fs!=FS_ASYAFS){
         ctx->print_line("(VOLUME HAS NO READABLE FS)",240,110,110);
     }
-
     int rn = p[0] ? roomfs_walk(v,p) : roomfs_peek(v);
     int nr=0;
     if(rn>=0){
@@ -503,7 +500,6 @@ static void cmd_sa(asyxbox_ctx_t*ctx,const char*cmd,int len){
     if(nd==0&&nr==0)ctx->print_line("(EMPTY)",150,150,170);
 }
 
-/* CreatE|CE */
 static int ends_room(const char*s){
     int n=slen(s);
     if(n<5)return 0;
@@ -511,6 +507,7 @@ static int ends_room(const char*s){
     for(int i=0;i<5;++i) if(to_lower(s[n-5+i])!=suf[i])return 0;
     return 1;
 }
+
 static void cmd_ce(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_init();
     char to[NAVMAX],name[64],full[160];
@@ -573,42 +570,6 @@ static void cmd_ce(asyxbox_ctx_t*ctx,const char*cmd,int len){
     else ctx->print_line("CE: BAD NAME (31 CHARS MAX)",240,110,110);
 }
 
-/* TRee|TR (скрыл, не благодарите!) */
-#if 0   /* <- Не, если хотите её потестить, то можете, достаточно поставить сюда 1 :P*/
-static asyxbox_ctx_t*tr_ctx;
-static void tr_walk(int dir,int depth){
-    if(depth>8)return;
-    for(int k=0;;++k){
-        int c=roomfs_child(dir,k); if(c<0)break;
-        roomfs_node_t*N=roomfs_get(c); if(!N)break;
-        char l[96]; int p=0;
-        for(int i=0;i<depth&&p<60;++i){ l[p++]=' '; l[p++]=' '; }
-        const char*nm=N->name;
-        while(*nm&&p<88)l[p++]=*nm++;
-        if(N->is_dir&&p<92)l[p++]='/';
-        l[p]=0;
-        tr_ctx->print_line(l,N->is_dir?255:220,N->is_dir?220:220,N->is_dir?90:220);
-        if(N->is_dir)tr_walk(c,depth+1);
-    }
-}
-static void cmd_tr(asyxbox_ctx_t*ctx){
-    tr_ctx=ctx;
-    ctx->print_line("--- RAM OVERLAY TREE ---",120,210,255);
-    int total=0,n=roomfs_vol_count();
-    for(int v=0;v<n;++v){
-        int root=roomfs_peek(v);
-        if(root<0||roomfs_child(root,0)<0)continue;
-        char a[4]; roomfs_addr_of_vol(v,a);
-        char l[16]; int p=str_app(l,0,a); l[p++]='/'; l[p]=0;
-        ctx->print_line(l,255,220,90);
-        tr_walk(root,1);
-        total++;
-    }
-    if(!total)ctx->print_line("EMPTY ;)",150,150,170);
-}
-#endif
-
-/* DisK|DK + PC */
 static void cmd_disks(asyxbox_ctx_t*ctx){
     diskmgr_ensure();
     ctx->print_num("PORTS   : ",(uint32_t)satasys_count()," STORAGE DEVICES",120,210,255);
@@ -616,7 +577,7 @@ static void cmd_disks(asyxbox_ctx_t*ctx){
         const sata_port_t*P=satasys_get(i);
         char l[64]; int p=0;
         l[p++]=(char)('A'+(i>25?25:i)); l[p++]=' '; l[p++]=':'; l[p++]=' ';
-        p=str_app(l,p,P->kind?"AHCI ":"ATA  "); l[p]=0;
+        p=str_app(l,p,P->kind?"AHCI  ":"ATA   "); l[p]=0;
         ctx->print_num(l,(uint32_t)(P->sectors/2048)," MB",220,220,220);
         ctx->print_line(P->model,180,180,200);
     }
@@ -628,22 +589,24 @@ static void cmd_disks(asyxbox_ctx_t*ctx){
         const volume_t*V=diskmgr_volume(i);
         char a[4]; roomfs_addr_of_vol(i,a);
         char l[80]; int p=0;
-        p=str_app(l,p,a); p=str_app(l,p,"  ");
+        p=str_app(l,p,a); p=str_app(l,p,"   ");
         p=str_app(l,p,fss_fs_name(V->fs));
         while(p<12)l[p++]=' ';
         p=num_dec(l,p,(uint32_t)(V->sectors/2048));
         while(p<22)l[p++]=' ';
         if(i==sv)p=str_app(l,p,"SYSTEM");
-        else if(V->fs!=FS_FAT32&&V->fs!=FS_EXT2)p=str_app(l,p,"NO FS");
+        else if(V->fs!=FS_FAT32&&V->fs!=FS_EXT2&&V->fs!=FS_ASYAFS)p=str_app(l,p,"NO FS");
         l[p]=0;
         ctx->print_line(l,(i==sv)?120:220,(i==sv)?240:220,(i==sv)?140:220);
     }
     if(n==0)ctx->print_line("(NO VOLUMES)",150,150,170);
 }
+
 static uint32_t pc_rd(int b,int d,int f,int off){
     ab_outl(0xCF8,0x80000000u|((uint32_t)b<<16)|((uint32_t)d<<11)|((uint32_t)f<<8)|(off&0xFC));
     return ab_inl(0xCFC);
 }
+
 static void cmd_pc(asyxbox_ctx_t*ctx){
     ctx->print_line("--- PCI MASS STORAGE (B:D:F  BASE SUB PROG) ---",120,210,255);
     int found=0;
@@ -662,11 +625,11 @@ static void cmd_pc(asyxbox_ctx_t*ctx){
             p=hex2(l,p,(uint32_t)b); l[p++]=':';
             p=hex2(l,p,(uint32_t)d); l[p++]=':';
             p=hex2(l,p,(uint32_t)f);
-            p=str_app(l,p,"  ");
+            p=str_app(l,p,"   ");
             p=hex2(l,p,(cls>>24)&0xFF); l[p++]=' ';
             p=hex2(l,p,(cls>>16)&0xFF); l[p++]=' ';
             p=hex2(l,p,(cls>>8)&0xFF);
-            p=str_app(l,p,"  ");
+            p=str_app(l,p,"   ");
             if(((cls>>16)&0xFF)==0x06&&((cls>>8)&0xFF)==0x01)p=str_app(l,p,"AHCI");
             else p=str_app(l,p,"IDE/ATA");
             l[p]=0;
@@ -676,7 +639,6 @@ static void cmd_pc(asyxbox_ctx_t*ctx){
     if(!found)ctx->print_line("(NO MASS STORAGE CONTROLLER ON PCI)",240,110,110);
 }
 
-/* WriteText|WT */
 #if APSYS_FATWR
 static void cmd_wt(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_init();
@@ -708,7 +670,6 @@ static void cmd_wt(asyxbox_ctx_t*ctx,const char*cmd,int len){
 }
 #endif
 
-/* JARO */
 static int jaro_ext_local(const char*s){
     int n=slen(s);
     if(n<5)return 0;
@@ -718,6 +679,23 @@ static int jaro_ext_local(const char*s){
     if(a=='a'&&b=='s'&&c=='m')return 1;
     return 0;
 }
+
+static void cmd_ms(asyxbox_ctx_t *ctx, const char *cmd, int len) {
+    char from[NAVMAX], name[64];
+    int fn = parse_named_arg(cmd, len, "from", from, NAVMAX);
+    int nn = parse_named_arg(cmd, len, "name", name, 64);
+    
+    ctx->signal = ASYXBOX_SIGNAL_OPEN_MS;
+    if (nn > 0) {
+        char p[NAVMAX]; int err;
+        int v = nav_resolve(fn > 0 ? from : "", p, NAVMAX, &err);
+        ctx->edit_vol = v;
+        scopy(ctx->edit_path, p, 96);
+        scopy(ctx->edit_name, name, 32);
+    }
+    ctx->print_line("OPENING MAKESPEAKER...", 255, 220, 90);
+}
+
 static void cmd_jaro(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_init();
     char from[NAVMAX],name[40];
@@ -746,7 +724,6 @@ static void cmd_jaro(asyxbox_ctx_t*ctx,const char*cmd,int len){
     ctx->print_line("OPENING JARO...",255,220,90);
 }
 
-/* Приложухи! */
 static void cmd_calc(asyxbox_ctx_t*ctx){
     ctx->signal=ASYXBOX_SIGNAL_OPEN_CALC;
     ctx->print_line("OPENING CALC",255,220,90);
@@ -760,17 +737,21 @@ static void cmd_balls(asyxbox_ctx_t*ctx){
     ctx->print_line("OPENING BALLS",255,220,90);
 }
 static void cmd_draw(asyxbox_ctx_t*ctx){
-ctx->signal=ASYXBOX_SIGNAL_OPEN_DRAW;
-ctx->print_line("OPENING DRAW",255,220,90);
+    ctx->signal=ASYXBOX_SIGNAL_OPEN_DRAW;
+    ctx->print_line("OPENING DRAW",255,220,90);
+}
+static void cmd_settings(asyxbox_ctx_t*ctx){
+    ctx->signal=ASYXBOX_SIGNAL_OPEN_SETTINGS;
+    ctx->print_line("OPENING SETTINGS...",255,220,90);
 }
 
-/* фигня всякая */
 static void cmd_cots(asyxbox_ctx_t*ctx){
     ctx->print_line("BY GUILLABLOO - 2026",255,220,90);
-    ctx->print_line("---Special thanks---",255,220,90);
-    ctx->print_line("Tinwo, aero_wx.2, raz3r_hype",255,220,90);
+    ctx->print_line("-=Special thanks=-",255,220,90);
+    ctx->print_line("not_it_cal/tinwo1225, aero_wx.0, igipiga",255,220,90);
     ctx->print_line("and monitor_shinco_y198_hp8",255,220,90);
 }
+
 static void cmd_switch(asyxbox_ctx_t*ctx,const char*cmd,int len){
     char arg[32];
     int n=parse_quoted_arg(cmd,len,arg,32);
@@ -783,49 +764,48 @@ static void cmd_switch(asyxbox_ctx_t*ctx,const char*cmd,int len){
         ctx->print_line("SWITCHING TO ARTHE...",255,220,90);
     } else ctx->print_line("USAGE: SH <terminal> OR SH <arthe>",240,110,110);
 }
+
 static void cmd_print(asyxbox_ctx_t*ctx,const char*cmd,int len){
     char arg[128];
     int n=parse_quoted_arg(cmd,len,arg,128);
     if(n==0){ ctx->print_line("USAGE: PT <text>",240,110,110); return; }
     ctx->print_line(arg,220,220,220);
 }
+
 static void cmd_clear(asyxbox_ctx_t*ctx){ ctx->signal=ASYXBOX_SIGNAL_CLEAR; }
 static void cmd_colors(asyxbox_ctx_t*ctx){ ctx->signal=ASYXBOX_SIGNAL_OPEN_COLORS; }
 static void cmd_cube(asyxbox_ctx_t*ctx){ ctx->signal=ASYXBOX_SIGNAL_OPEN_CUBE; }
 static void cmd_cube_4d(asyxbox_ctx_t*ctx){ ctx->signal=ASYXBOX_SIGNAL_OPEN_CUBE_4D; }
+
 static void cmd_reboot(asyxbox_ctx_t*ctx){
     ctx->print_line("Wait!...",255,220,90);
-    uint8_t t;
-    __asm__ volatile("cli");
-    do{ t=ab_inb(0x64); if(t&0x01)ab_inb(0x60); }while(t&0x02);
-    ab_outb(0x64,0xFE);
-    while(1)__asm__ volatile("hlt");
+    if(ctx->pump) ctx->pump();
+    power_reboot();
 }
+
 static void cmd_shutdown(asyxbox_ctx_t*ctx){
-    ctx->print_line("Goodbye!...",255,120,120);
-    __asm__ volatile("cli");
-    ab_outw(0x604,0x2000); ab_outw(0xB004,0x2000); ab_outw(0x4004,0x3400);
-    ctx->print_line("SYSTEM HALTED. SAFE TO POWER OFF.",180,180,180);
-    while(1)__asm__ volatile("hlt");
+    ctx->print_line("SHUTTING DOWN...",255,120,120);
+    if(ctx->pump) ctx->pump();
+    power_shutdown();
 }
+
 static void cmd_sysinfo(asyxbox_ctx_t*ctx){
     nav_init();
     uint32_t mb=(ctx->mem_lower_kb+ctx->mem_upper_kb)/1024+1;
     ctx->print_line("--- APSYS/ASYA OPERATING SYSTEM SI ---",120,210,255);
-    ctx->print_line("OSv     : APSYS 00.01",220,220,220);
+    ctx->print_line("OSv     : APSYS 00.05",220,220,220);
     ctx->print_line("KERNEL  : APSYS KERNEL (x86)",220,220,220);
     ctx->print_line("SHELL   : ASYXBOX Shell",220,220,220);
-    ctx->print_num ("MEMORY  : ",mb," MB DETECTED",120,240,140);
-    ctx->print_num ("VIEWPORT: ",ctx->virt_w," PX WIDTH",255,220,90);
-    ctx->print_num (" ",ctx->virt_h," PX HEIGHT",255,220,90);
-    ctx->print_num ("HARDWARE: ",ctx->hw_w," PX NATIVE VBE",180,180,200);
-    ctx->print_num ("COLOR   : ",(uint32_t)ctx->bpp," BPP LINEAR FB",180,180,200);
+    ctx->print_num("MEMORY  : ",mb," MB DETECTED",120,240,140);
+    ctx->print_num("VIEWPORT: ",ctx->virt_w," PX WIDTH",255,220,90);
+    ctx->print_num("          ",ctx->virt_h," PX HEIGHT",255,220,90);
+    ctx->print_num("HARDWARE: ",ctx->hw_w," PX NATIVE VBE",180,180,200);
+    ctx->print_num("COLOR   : ",(uint32_t)ctx->bpp," BPP LINEAR FB",180,180,200);
     char a[4]; roomfs_addr_of_vol(cur_vol,a);
     char l[48]; int p=str_app(l,0,"SYSDK  : "); p=str_app(l,p,a); l[p]=0;
     ctx->print_line(l,120,240,140);
 }
 
-/* HD (Пока ничего особенного нету в HD :( ) */
 static asyxbox_ctx_t*diag_ctx;
 static void hd_line(const char*t,uint8_t r,uint8_t g,uint8_t b){ diag_ctx->print_line(t,r,g,b); }
 static void hd_num(const char*pfx,uint32_t v,const char*s,uint8_t r,uint8_t g,uint8_t b){
@@ -837,7 +817,6 @@ static void hd_num(const char*pfx,uint32_t v,const char*s,uint8_t r,uint8_t g,ui
 }
 static void cmd_hda_diag(asyxbox_ctx_t*ctx){ diag_ctx=ctx; hda_diag(hd_line,hd_num); }
 
-/* DateTime|DT */
 static inline uint8_t dt_cmos(uint8_t reg){ ab_outb(0x70,reg); return ab_inb(0x71); }
 static inline uint8_t dt_bcd(uint8_t v){ return (uint8_t)((v&0x0F)+((v>>4)*10)); }
 static const char*dt_month(uint8_t m){
@@ -849,6 +828,7 @@ static int dt_num(char*b,int p,uint32_t v,int dg){
     for(int i=0;i<dg;++i){ b[p++]=(char)('0'+(v/d)%10); d/=10; }
     return p;
 }
+
 static void cmd_datetime(asyxbox_ctx_t*ctx){
     for(int i=0;i<1000000;++i) if(!(dt_cmos(0x0A)&0x80))break;
     uint8_t sec=dt_cmos(0),min=dt_cmos(2),hr=dt_cmos(4);
@@ -862,22 +842,20 @@ static void cmd_datetime(asyxbox_ctx_t*ctx){
     uint32_t fy=(ct>=19&&ct<=30)?((uint32_t)ct*100+yy):((yy>=70?1900u:2000u)+yy);
     if(fy>9999)fy=9999;
     char l1[32]; int a=0;
-    a=str_app(l1,a,"DATE: "); a=dt_num(l1,a,dd,2); l1[a++]=' ';
+    a=str_app(l1,a,"DATE:  "); a=dt_num(l1,a,dd,2); l1[a++]=' ';
     a=str_app(l1,a,dt_month(mo)); l1[a++]=' '; a=dt_num(l1,a,fy,4); l1[a]=0;
     char l2[32]; int b=0;
-    b=str_app(l2,b,"TIME: "); b=dt_num(l2,b,hr,2); l2[b++]=':';
+    b=str_app(l2,b,"TIME:  "); b=dt_num(l2,b,hr,2); l2[b++]=':';
     b=dt_num(l2,b,min,2); l2[b++]=':'; b=dt_num(l2,b,sec,2); l2[b]=0;
     ctx->print_line("--- DATE & TIME ---",120,210,255);
     ctx->print_line(l1,220,220,220);
     ctx->print_line(l2,120,240,140);
 }
 
-/* HelP|HP */
 static void cmd_help(asyxbox_ctx_t*ctx){
     ctx->print_line("take a look: https://guillabloo.github.io/APSys-site/",120,210,255);
 }
 
-/*  */
 int asyxbox_exec(const char*cmd,int len,asyxbox_ctx_t*ctx){
     int st=0;
     while(st<len&&cmd[st]==' ')st++;
@@ -886,7 +864,6 @@ int asyxbox_exec(const char*cmd,int len,asyxbox_ctx_t*ctx){
     const char*c=cmd+st;
     if(cl==0)return 0;
 
-    /* словечки с 3 и более символами (с аргументами и без) */
     if(word_cmd(c,cl,"cots")) { cmd_cots(ctx);             return 0; }
     if(word_cmd(c,cl,"cubef")){ cmd_cube_4d(ctx);          return 0; }
     if(word_cmd(c,cl,"cube")) { cmd_cube(ctx);             return 0; }
@@ -895,13 +872,13 @@ int asyxbox_exec(const char*cmd,int len,asyxbox_ctx_t*ctx){
     if(word_cmd(c,cl,"chess")){ cmd_chess(ctx);            return 0; }
     if(word_cmd(c,cl,"balls")){ cmd_balls(ctx);            return 0; }
     if(word_cmd(c,cl,"draw")) { cmd_draw(ctx);             return 0; }
-if (word_cmd(c, cl, "asmc")) { asmc_cmd(ctx, c, cl);    return 0; }
-if (word_cmd(c, cl, "asm"))  { asmxbox_cmd(ctx, c, cl); return 0; }
-if (word_cmd(c, cl, "asb")) { asb_cmd(ctx, c, cl); return 0; }
-if (word_cmd(c, cl, "fsc")) { fsc_cmd(ctx, c, cl); return 0; }
-if(word_cmd(c,cl,"settings")) { ctx->signal=ASYXBOX_SIGNAL_OPEN_SETTINGS; ctx->print_line("OPENING SETTINGS...",255,220,90); return 0; }
+    if(word_cmd(c,cl,"settings")){ cmd_settings(ctx);      return 0; }
+    if(word_cmd(c,cl,"asmc")) { asmc_cmd(ctx,c,cl);        return 0; }
+    if(word_cmd(c,cl,"asm"))  { asmxbox_cmd(ctx,c,cl);     return 0; }
+    if(word_cmd(c,cl,"asb"))  { asb_cmd(ctx,c,cl);         return 0; }
+    if(word_cmd(c,cl,"fsc"))  { fsc_cmd(ctx,c,cl);         return 0; }
+    if (word_cmd(c, cl, "ms")) { cmd_ms(ctx, c, cl); return 0; }
 
-/* всякая прочая фигня тут VVV */
     int k=cl<2?cl:2;
     if      (cmd_match(c,k,'h','p')) cmd_help(ctx);
     else if (cmd_match(c,k,'c','t')) cmd_ct(ctx,c,cl);

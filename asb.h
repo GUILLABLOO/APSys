@@ -1,6 +1,7 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-asb - APSys 00.01 */
+asb - APSys 00.05 */
+
 #ifndef ASB_H
 #define ASB_H
 #include "asyxbox.h"

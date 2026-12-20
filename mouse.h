@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-mouse - APSys 00.01 */
+mouse - APSys 00.05 */
 
 #ifndef MOUSE_H
 #define MOUSE_H

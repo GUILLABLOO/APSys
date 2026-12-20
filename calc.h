@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-calc - APSys 00.01 */
+calc - APSys 00.05 */
 
 #ifndef CALC_H
 #define CALC_H

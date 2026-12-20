@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-cube - APSys 00.01 */
+cube - APSys 00.05 */
 
 #include "cube.h"
 #include "key.h"

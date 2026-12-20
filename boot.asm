@@ -1,6 +1,6 @@
 ; SPDX-License-Identifier: GPL-3.0-or-later
 ; Copyright (c) 2026 GUILLABLOO
-; boot - APSys 00.01 */
+; boot - APSys 00.05 */
 
 bits 32
 

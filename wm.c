@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-wm - APSys 00.01 */
+wm - APSys 00.05 */
 
 #include "wm.h"
 
@@ -173,15 +173,6 @@ void wm_draw(gui_gfx_t *g){
         g->rect(ix, iy, iw, ih, COL_FILL, COL_FILL, COL_FILL);
         if(W->content) W->content(g,W);
         else if(content_cb) content_cb(g,W);
-
-        g->rect(ix, ty-1, iw, 1, COL_EDGE, COL_EDGE, COL_EDGE);
-        if(W->focused){
-            g->rect(ix, ty, iw, WM_TITLE_H-1, COL_EDGE, COL_EDGE, COL_EDGE);
-            g->str(W->title, ix+6, ty+4, 255, 255, 255);
-        } else {
-            g->rect(ix, ty, iw, WM_TITLE_H-1, COL_FILL, COL_FILL, COL_FILL);
-            g->str(W->title, ix+6, ty+4, COL_TEXT, COL_TEXT, COL_TEXT);
-        }
     }
 }
 

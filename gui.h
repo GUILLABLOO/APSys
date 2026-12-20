@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-gui - APSys 00.01 */
+gui - APSys 00.05 */
 
 #ifndef GUI_H
 #define GUI_H

@@ -1,12 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-fsc - APSys 00.01 */
+fsc - APSys 00.05 */
 
 #include "fsc.h"
 #include "key.h"
 #include "diskmgr.h"
 #include "roomfs.h"
 #include "satasys.h"
+
 typedef unsigned char u8;
 typedef unsigned int  u32;
 typedef unsigned long long u64;
@@ -100,16 +101,15 @@ static int fmt_fat32(u64 lba, u32 sectors) {
     return 0;
 }
 
-/* EXT2 (mini) */
 static int fmt_ext2(u64 lba, u32 sectors) {
     u32 blocks = sectors / 8;
-    if (blocks < 64)   { out("FSC: EXT2 NEEDS >= 512 KB", 240, 110, 110); return -1; }
-    if (blocks > 8192) { out("FSC: EXT2 MINI SUPPORTS <= 32 MB, USE FAT32", 240, 110, 110); return -1; }
-    u32 inodes = 32;
+    if (blocks < 64) { out("FSC: EXT2 NEEDS >= 512 KB", 240, 110, 110); return -1; }
+    u32 inodes = 32; 
+
+    if (inodes > blocks / 4) inodes = blocks / 4;
     u32 bbmap = 2, ibmap = 3, itab = 4, rootb = 5;
     u32 free_blocks = blocks - 6;
     u32 free_inodes = inodes - 11;
-
     clr();
     u8 *sb = blk + 1024;
     put32(sb, 0, inodes);
@@ -128,8 +128,8 @@ static int fmt_ext2(u64 lba, u32 sectors) {
     put16(sb, 60, 1);
     put32(sb, 84, 11);
     put16(sb, 88, 128);
-    if (!wr(lba+0, 8)) return -1;
 
+    if (!wr(lba+0, 8)) return -1;
     clr();
     put32(blk, 0, bbmap);
     put32(blk, 4, ibmap);
@@ -138,13 +138,14 @@ static int fmt_ext2(u64 lba, u32 sectors) {
     put16(blk, 16, (u32)(free_inodes & 0xFFFF));
     put16(blk, 20, 1);
     if (!wr(lba+8, 8)) return -1;
+    clr(); 
+    blk[0] = 0x3F;
 
-    clr(); blk[0] = 0x3F;
     if (!wr(lba+16, 8)) return -1;
+    clr(); 
+    blk[0] = 0xFF; blk[1] = 0x07;
 
-    clr(); blk[0] = 0xFF; blk[1] = 0x07;
     if (!wr(lba+24, 8)) return -1;
-
     clr();
     u8 *in = blk + 128;
     put16(in, 0, 0x41ED);
@@ -152,8 +153,8 @@ static int fmt_ext2(u64 lba, u32 sectors) {
     put16(in, 26, 2);
     put32(in, 28, 8);
     put32(in, 40, rootb);
-    if (!wr(lba+32, 8)) return -1;
 
+    if (!wr(lba+32, 8)) return -1;
     clr();
     put32(blk, 0, 2); put16(blk, 4, 12); blk[6]=1; blk[7]=2; blk[8]='.';
     put32(blk, 12, 2); put16(blk, 16, 4096-12); blk[18]=2; blk[19]=2; blk[20]='.'; blk[21]='.';

@@ -1,6 +1,6 @@
 ;SPDX-License-Identifier: GPL-3.0-or-later
 ;Copyright (c) 2026 GUILLABLOO
-;asmc - APSys 00.01
+;asmc - APSys 00.05
 
 [BITS 16]
 [ORG 0x7C00]

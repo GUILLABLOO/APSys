@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-fatwr - APSys 00.01 */
+fatwr - APSys 00.05 */
 
 #ifndef FATWR_H
 #define FATWR_H

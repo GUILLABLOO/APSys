@@ -1,13 +1,13 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-wm - APSys 00.01 */
+wm - APSys 00.05 */
 
 #ifndef WM_H
 #define WM_H
 #include "gui.h"
 
 #define WM_MAX_WINDOWS 8
-#define WM_TITLE_H     22
+#define WM_TITLE_H     0
 #define WM_BORDER      3
 #define WM_TITLE_MAX   24
 

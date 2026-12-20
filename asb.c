@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-asb - APSys 00.01 */
+asb - APSys 00.05 */
 
 #include "asb.h"
 #include "asmxbox.h"
@@ -17,7 +17,6 @@ static void asb_num(asyxbox_ctx_t *ctx, const char *pre, u32 v, const char *suf)
 }
 
 static int asb_native(int len, asyxbox_ctx_t *ctx) {
-    /* хватает ли памяти выше 1 МБ */
     u32 need_kb = (ASB_BASE - 0x100000u) / 1024u + ASB_MAX / 1024u + 2048u;
     if (ctx->mem_upper_kb < need_kb) {
         ctx->print_line("ASB: NOT ENOUGH RAM (NEED 32 MB+)", 240, 110, 110);
@@ -25,7 +24,7 @@ static int asb_native(int len, asyxbox_ctx_t *ctx) {
     }
     u8 *dst = (u8*)ASB_BASE;
     for (int i = 0; i < len; i++) dst[i] = imgbuf[i];
-    /* .bss программы не занимает места в файле — обнуляем хвост */
+
     for (int i = len; i < ASB_MAX; i++) dst[i] = 0;
     __asm__ volatile("" ::: "memory");
 
@@ -95,7 +94,6 @@ void asb_cmd(asyxbox_ctx_t *ctx, const char *cmd, int len) {
     if (got < 4) { ctx->print_line("ASB: FILE TOO SMALL", 240, 110, 110); return; }
     asb_num(ctx, "LOADED : ", (u32)got, " BYTES");
 
-    /* наш байткод? */
     if (imgbuf[0]=='A' && imgbuf[1]=='S' && imgbuf[2]=='M' && imgbuf[3]=='1') {
         ctx->print_line("ASB: ASM1 BYTECODE DETECTED", 120, 240, 140);
         ctx->print_line("--- ASB RUN ---", 120, 210, 255);

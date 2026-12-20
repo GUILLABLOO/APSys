@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-satasys - APSys 00.01 */
+satasys - APSys 00.05 */
 
 #ifndef SATASYS_H
 #define SATASYS_H

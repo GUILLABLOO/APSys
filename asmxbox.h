@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-asmxbox - APSys 00.01 */
+asmxbox - APSys 00.05 */
 
 #ifndef ASMXBOX_H
 #define ASMXBOX_H

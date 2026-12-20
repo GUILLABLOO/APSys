@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-hda - APSys 00.01 */
+hda - APSys 00.05 */
 
 #include "hda.h"
 

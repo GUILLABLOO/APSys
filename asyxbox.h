@@ -1,9 +1,10 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-asyxbox - APSys 00.01 */
+asyxbox - APSys 00.05 */
 
 #ifndef ASYXBOX_H
 #define ASYXBOX_H
+
 #define ASYXBOX_SIGNAL_NONE            0
 #define ASYXBOX_SIGNAL_SWITCH_TERMINAL 1
 #define ASYXBOX_SIGNAL_SWITCH_ARTHE    2
@@ -16,8 +17,13 @@ asyxbox - APSys 00.01 */
 #define ASYXBOX_SIGNAL_OPEN_CHESS      9
 #define ASYXBOX_SIGNAL_OPEN_BALLS     10
 #define ASYXBOX_SIGNAL_OPEN_ASM       11
+#define ASYXBOX_SIGNAL_OPEN_SETTINGS  12
+#define ASYXBOX_SIGNAL_OPEN_DRAW      14
+#define ASYXBOX_SIGNAL_OPEN_MS 15
+
 typedef unsigned int  uint32_t;
 typedef unsigned char uint8_t;
+
 typedef struct {
     uint32_t mem_lower_kb, mem_upper_kb;
     uint32_t virt_w, virt_h, hw_w, hw_h;
@@ -31,6 +37,8 @@ typedef struct {
     char edit_path[96];
     char edit_name[32];
 } asyxbox_ctx_t;
+
 int asyxbox_nav_resolve(const char *arg, char *out, int max);
 int asyxbox_exec(const char *cmd, int len, asyxbox_ctx_t *ctx);
+
 #endif

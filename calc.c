@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-calc - APSys 00.01 */
+calc - APSys 00.05 */
 
 #include "calc.h"
 #include "key.h"
@@ -23,7 +23,7 @@ static double d_sqrt(double v){
 
 static const char *BTN[20] = {
     "C","<-","/-","/",
-    "7","8","9","!",
+    "7","8","9","*",
     "4","5","6","-",
     "1","2","3","+",
     "0",".","=","+/-"
@@ -62,7 +62,7 @@ static void fmt(double v,char*out,int max){
 static double apply(double a,char op,double b,int*err){
     if(op=='+') return a+b;
     if(op=='-') return a-b;
-    if(op=='!') return a*b;
+    if(op=='*') return a*b;
     if(op=='/'){ if(b==0.0){ *err=1; return 0.0; } return a/b; }
     return b;
 }
@@ -117,7 +117,7 @@ void calc_press(calc_t*K,int idx){
         K->has_entry=0; K->just_eq=1;
         return;
     }
-    if(L[0]=='+'||L[0]=='-'||L[0]=='!'||L[0]=='/'){
+    if(L[0]=='+'||L[0]=='-'||L[0]=='*'||L[0]=='/'){
         double v=K->has_entry?parse_entry(K->disp):K->acc;
         if(K->pend&&K->has_entry){
             double r=apply(K->acc,K->pend,v,&K->err);

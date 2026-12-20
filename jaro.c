@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-jaro - APSys 00.01
+jaro - APSys 00.05
 Обычный текстовик для .txt и .asm */
 
 #include "jaro.h"

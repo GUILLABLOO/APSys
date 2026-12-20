@@ -1,16 +1,16 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
 Copyright (c) 2026 GUILLABLOO
-fss - APSys 00.01 */
+fss - APSys 00.05 */
 
 #ifndef FSS_H
 #define FSS_H
 
 #define FS_UNKNOWN   0
 #define FS_FAT32     1
-#define FS_9P        2
-#define FS_EXT2      3
-#define APSYS_FSS_DIRWALK
+#define FS_EXT2      2
+#define FS_ASYAFS    3
 
+#define APSYS_FSS_DIRWALK
 #define FSS_NAME_LEN 256
 
 typedef struct {
