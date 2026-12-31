@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-fsc - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+fsc - APSys 00.07 */
 
 #ifndef FSC_H
 #define FSC_H

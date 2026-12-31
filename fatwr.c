@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-fatwr - APSys 00.05 */
-
+Copyright (c) 2027 GUILLABLOO
+fatwr - APSys 00.07 */
 #include "fatwr.h"
 #include "diskmgr.h"
 #include "satasys.h"
@@ -16,17 +15,15 @@ typedef unsigned long long u64;
 static u8 sec[512];
 static char errbuf[72];
 static u32 hint[32];
-
 #define CLIST_MAX 256
 static u32 clist[CLIST_MAX];
+
 static u32 le16(const u8 *p){ return (u32)p[0]|((u32)p[1]<<8); }
 static u32 le32(const u8 *p){ return (u32)p[0]|((u32)p[1]<<8)|((u32)p[2]<<16)|((u32)p[3]<<24); }
 static void put16(u8 *p,u32 v){ p[0]=(u8)v; p[1]=(u8)(v>>8); }
 static void put32(u8 *p,u32 v){ p[0]=(u8)v; p[1]=(u8)(v>>8); p[2]=(u8)(v>>16); p[3]=(u8)(v>>24); }
-
 static void err(const char*s){ int i=0; while(s[i]&&i<71){errbuf[i]=s[i];i++;} errbuf[i]=0; }
 const char *fw_err(void){ return errbuf; }
-
 void fw_arm(int on){ (void)on; }
 int  fw_armed(void){ return 1; }
 
@@ -61,6 +58,7 @@ static int ext2_rb(ext2_t *C, u32 b, u8 *buf){
     u32 s = C->bs / 512; if(!s) s = 1;
     return satasys_read(C->disk, C->start + (u64)b * s, (int)s, buf);
 }
+
 static int ext2_wb(ext2_t *C, u32 b, const u8 *buf){
     u32 s = C->bs / 512; if(!s) s = 1;
     return satasys_write(C->disk, C->start + (u64)b * s, (int)s, buf);
@@ -93,12 +91,10 @@ static int ext2_read_inode(ext2_t *C, u32 ino, u8 *dst){
     u32 g = (ino-1) / C->ipg;
     u32 idx = (ino-1) % C->ipg;
     if(g >= C->groups) return 0;
-    
     u32 itab = le32(ext2_gd + g*32 + 8);
     u32 byte = idx * C->isz;
     u32 b = itab + byte / C->bs;
     u32 off = byte % C->bs;
-    
     if(!ext2_rb(C, b, ext2_ib)) return 0;
     for(u32 i=0; i<C->isz && i<128; ++i) dst[i] = ext2_ib[off+i];
     return 1;
@@ -109,12 +105,10 @@ static int ext2_write_inode(ext2_t *C, u32 ino, const u8 *src){
     u32 g = (ino-1) / C->ipg;
     u32 idx = (ino-1) % C->ipg;
     if(g >= C->groups) return 0;
-    
     u32 itab = le32(ext2_gd + g*32 + 8);
     u32 byte = idx * C->isz;
     u32 b = itab + byte / C->bs;
     u32 off = byte % C->bs;
-    
     if(!ext2_rb(C, b, ext2_ib)) return 0;
     for(u32 i=0; i<C->isz && i<128; ++i) ext2_ib[off+i] = src[i];
     return ext2_wb(C, b, ext2_ib);
@@ -123,25 +117,20 @@ static int ext2_write_inode(ext2_t *C, u32 ino, const u8 *src){
 static int ext2_alloc_block(ext2_t *C, u32 group){
     u32 bbmap = le32(ext2_gd + group*32 + 0);
     if(!ext2_rb(C, bbmap, ext2_bm)) return 0;
-    
     for(u32 i=0; i<C->bpg; i++){
         u32 byte = i / 8;
         u32 bit = i % 8;
         if(!(ext2_bm[byte] & (1 << bit))){
             ext2_bm[byte] |= (1 << bit);
             if(!ext2_wb(C, bbmap, ext2_bm)) return 0;
-            
             u32 free_blocks = le32(ext2_gd + group*32 + 12);
             if(free_blocks > 0) free_blocks--;
             put32(ext2_gd + group*32 + 12, free_blocks);
-            
             u32 desc = (C->bs == 1024) ? 2 : 1;
             if(!ext2_wb(C, desc, ext2_gd)) return 0;
-            
             u32 sb_free = le32(ext2_sb + 12);
             if(sb_free > 0) sb_free--;
             put32(ext2_sb + 12, sb_free);
-            
             if(C->bs == 1024) {
                 if(!ext2_wb(C, 1, ext2_sb)) return 0;
             } else {
@@ -150,7 +139,6 @@ static int ext2_alloc_block(ext2_t *C, u32 group){
                 for(int k=0; k<1024; k++) blk0[1024+k] = ext2_sb[k];
                 if(!ext2_wb(C, 0, blk0)) return 0;
             }
-            
             return group * C->bpg + i + 1;
         }
     }
@@ -160,7 +148,6 @@ static int ext2_alloc_block(ext2_t *C, u32 group){
 static int ext2_alloc_inode(ext2_t *C, u32 group){
     u32 ibmap = le32(ext2_gd + group*32 + 4);
     if(!ext2_rb(C, ibmap, ext2_bm)) return 0;
-    
     for(u32 i=0; i<C->ipg; i++){
         u32 byte = i / 8;
         u32 bit = i % 8;
@@ -171,7 +158,6 @@ static int ext2_alloc_inode(ext2_t *C, u32 group){
             u32 free_inodes = le32(ext2_gd + group*32 + 16);
             if(free_inodes > 0) free_inodes--;
             put32(ext2_gd + group*32 + 16, free_inodes);
-            
             u32 desc = (C->bs == 1024) ? 2 : 1;
             if(!ext2_wb(C, desc, ext2_gd)) return 0;
             
@@ -183,30 +169,21 @@ static int ext2_alloc_inode(ext2_t *C, u32 group){
 
 static u32 ext2_get_unix_time(void) {
     u16 p0 = 0x70, p1 = 0x71;
-    u8 v;
-    u8 b, mn, hr, dd, mo, yy;
-
+    u8 v, b, mn, hr, dd, mo, yy;
     asm volatile("outb %0,%1":: "a"((u8)0x0B), "Nd"(p0));
     asm volatile("inb %1,%0": "=a"(b): "Nd"(p1));
-
     asm volatile("outb %0,%1":: "a"((u8)2), "Nd"(p0));
     asm volatile("inb %1,%0": "=a"(mn): "Nd"(p1));
-
     asm volatile("outb %0,%1":: "a"((u8)4), "Nd"(p0));
     asm volatile("inb %1,%0": "=a"(hr): "Nd"(p1));
-
     asm volatile("outb %0,%1":: "a"((u8)7), "Nd"(p0));
     asm volatile("inb %1,%0": "=a"(dd): "Nd"(p1));
-
     asm volatile("outb %0,%1":: "a"((u8)8), "Nd"(p0));
     asm volatile("inb %1,%0": "=a"(mo): "Nd"(p1));
-
     asm volatile("outb %0,%1":: "a"((u8)9), "Nd"(p0));
     asm volatile("inb %1,%0": "=a"(yy): "Nd"(p1));
-
-    u8 pm = hr & 0x80; 
-    hr &= 0x7F;
     
+    u8 pm = hr & 0x80; hr &= 0x7F;
     if(!(b & 4)){ 
         mn = (mn & 0x0F) + ((mn >> 4) * 10);
         hr = (hr & 0x0F) + ((hr >> 4) * 10);
@@ -214,19 +191,14 @@ static u32 ext2_get_unix_time(void) {
         mo = (mo & 0x0F) + ((mo >> 4) * 10);
         yy = (yy & 0x0F) + ((yy >> 4) * 10);
     }
-    if(!(b & 2)){ 
-        if(pm && hr!=12) hr+=12; 
-        if(!pm && hr==12) hr=0; 
-    }
+    if(!(b & 2)){ if(pm && hr!=12) hr+=12; if(!pm && hr==12) hr=0; }
     
     int year = 2000 + yy;
     int days = (year - 1970) * 365 + (year - 1969) / 4;
-    
     static const int mdays[] = {0,31,59,90,120,151,181,212,243,273,304,334};
     if(mo >= 1 && mo <= 12) days += mdays[mo-1];
     if(year % 4 == 0 && mo > 2) days++;
     days += dd - 1;
-    
     return (u32)(days * 86400 + hr * 3600 + mn * 60);
 }
 
@@ -238,8 +210,8 @@ static u32 ext2_find_root_file(ext2_t *C, const char *name) {
     for(int i=0; i<12; i++) direct[i] = le32(root_ino + 40 + i*4);
     
     int name_len = 0; while(name[name_len]) name_len++;
-    
     u32 total = size / C->bs + ((size % C->bs) ? 1 : 0);
+    
     for(u32 bi=0; bi<total; ++bi){
         u32 blk_num = (bi < 12) ? direct[bi] : 0;
         if(!blk_num) continue;
@@ -272,15 +244,15 @@ static int ext2_write_impl(int vol, const char *path, const char *name, const un
         int i=0; while(path[i]=='/' || path[i]==' ') i++;
         if(path[i]) { err("EXT2: ONLY ROOT DIR WRITE SUPPORTED"); return 0; }
     }
-    
+
     u32 ino = ext2_find_root_file(&C, name);
     int is_new = (ino == 0);
-    
+
     if (is_new) {
         ino = ext2_alloc_inode(&C, 0);
         if(!ino) { err("EXT2: NO FREE INODES"); return 0; }
     }
-    
+
     u32 blocks_needed = (len + C.bs - 1) / C.bs;
     if(blocks_needed > 12) { err("EXT2: TOO MANY BLOCKS (DIRECT ONLY)"); return 0; }
     
@@ -289,7 +261,7 @@ static int ext2_write_impl(int vol, const char *path, const char *name, const un
         blocks[i] = ext2_alloc_block(&C, 0);
         if(!blocks[i]) { err("EXT2: NO FREE BLOCKS"); return 0; }
     }
-    
+
     for(u32 i=0; i<blocks_needed; i++){
         u32 chunk = len - i*C.bs;
         if(chunk > C.bs) chunk = C.bs;
@@ -297,33 +269,31 @@ static int ext2_write_impl(int vol, const char *path, const char *name, const un
         for(u32 k=0; k<chunk; k++) ext2_blk[k] = data[i*C.bs + k];
         if(!ext2_wb(&C, blocks[i], ext2_blk)) return 0;
     }
-    
+
     u8 ino_buf[128];
     if (!is_new) {
         if (!ext2_read_inode(&C, ino, ino_buf)) return 0;
     } else {
         for(int i=0; i<128; i++) ino_buf[i] = 0;
-        put16(ino_buf + 0, 0x81A4); 
+        put16(ino_buf + 0, 0x81A4);
     }
     
-    put32(ino_buf + 4, len);    
+    put32(ino_buf + 4, len);
     put32(ino_buf + 28, blocks_needed * (C.bs / 512));
     
     u32 now = ext2_get_unix_time();
-    put32(ino_buf + 8, now);  
-    put32(ino_buf + 12, now); 
-    put32(ino_buf + 16, now); 
+    put32(ino_buf + 8, now);
+    put32(ino_buf + 12, now);
+    put32(ino_buf + 16, now);
     
     for(int i=0; i<12; i++){
         put32(ino_buf + 40 + i*4, (i < (int)blocks_needed) ? blocks[i] : 0);
     }
     
     if(!ext2_write_inode(&C, ino, ino_buf)) return 0;
-    
     if (is_new) {
         u8 root_ino[128];
         if(!ext2_read_inode(&C, 2, root_ino)) return 0;
-        
         u32 root_size = le32(root_ino + 4);
         u32 root_blocks[12];
         for(int i=0; i<12; i++) root_blocks[i] = le32(root_ino + 40 + i*4);
@@ -337,6 +307,7 @@ static int ext2_write_impl(int vol, const char *path, const char *name, const un
             if(!dir_blk) return 0;
             root_blocks[last_blk_idx] = dir_blk;
             put32(root_ino + 40 + last_blk_idx*4, dir_blk);
+            
             for(u32 k=0; k<C.bs; k++) ext2_blk[k] = 0;
             if(!ext2_wb(&C, dir_blk, ext2_blk)) return 0;
             if(!ext2_write_inode(&C, 2, root_ino)) return 0; 
@@ -349,10 +320,10 @@ static int ext2_write_impl(int vol, const char *path, const char *name, const un
         u32 rec_len_needed = 8 + name_len;
         rec_len_needed = (rec_len_needed + 3) & ~3;
         
+        int found_slot = 0;
         while(offset < C.bs){
             u32 rl = le16(ext2_blk + offset + 4);
             if(rl == 0) break;
-            
             u32 nl = ext2_blk[offset + 6];
             u32 actual_len = 8 + nl;
             actual_len = (actual_len + 3) & ~3;
@@ -360,35 +331,41 @@ static int ext2_write_impl(int vol, const char *path, const char *name, const un
             if(rl - actual_len >= rec_len_needed){
                 put16(ext2_blk + offset + 4, actual_len);
                 offset += actual_len;
-                goto write_ext2_data_entry;
+                found_slot = 1;
+                break;
             }
             offset += rl;
         }
         
-        if(offset + rec_len_needed <= C.bs){
-            goto write_ext2_data_entry;
+        if(!found_slot) {
+             if(offset + rec_len_needed <= C.bs) found_slot = 1;
+             else { err("EXT2: DIR BLOCK FULL"); return 0; }
         }
         
-        err("EXT2: DIR BLOCK FULL"); return 0;
-
-    write_ext2_data_entry:
-        put32(ext2_blk + offset, ino);
-        put16(ext2_blk + offset + 4, rec_len_needed);
-        ext2_blk[offset + 6] = name_len;
-        ext2_blk[offset + 7] = 1;
-        for(u32 i=0; i<name_len; i++) ext2_blk[offset + 8 + i] = name[i];
-        
-        if(!ext2_wb(&C, dir_blk, ext2_blk)) return 0;
-        
-        if(offset + rec_len_needed > root_size) {
-             root_size = offset + rec_len_needed;
-             put32(root_ino + 4, root_size);
-             if(!ext2_write_inode(&C, 2, root_ino)) return 0;
+        if(found_slot) {
+            put32(ext2_blk + offset, ino);
+            put16(ext2_blk + offset + 4, rec_len_needed);
+            ext2_blk[offset + 6] = name_len;
+            ext2_blk[offset + 7] = 1;
+            for(u32 i=0; i<name_len; i++) ext2_blk[offset + 8 + i] = name[i];
+            
+            if(!ext2_wb(&C, dir_blk, ext2_blk)) return 0;
+            
+            u32 new_root_size = offset + rec_len_needed;
+            if(new_root_size > root_size) {
+                 put32(root_ino + 4, new_root_size);
+                 if(!ext2_write_inode(&C, 2, root_ino)) return 0;
+            }
         }
     }
     
-    err(" ");
+    err("");
     return 1;
+}
+
+static int ext2_create_impl(int vol, const char *path, const char *name, int isdir) {
+    if (isdir) { err("EXT2: MKDIR NOT IMPL"); return 0; }
+    return ext2_write_impl(vol, path, name, (const unsigned char*)"", 0);
 }
 
 typedef struct {
@@ -402,6 +379,7 @@ static int rd(fw_t *M,u64 lba){
     if(!satasys_read(M->disk,lba,1,sec)){ err("DISK READ FAILED"); return 0; }
     return 1;
 }
+
 static int wr(fw_t *M,u64 lba){
     if(lba < M->start || lba >= M->end){ err("SECTOR OUT OF VOLUME"); return 0; }
     if(!satasys_write(M->disk,lba,1,sec)){ err("DISK WRITE FAILED"); return 0; }
@@ -409,15 +387,13 @@ static int wr(fw_t *M,u64 lba){
 }
 
 static int mount_fat(int vol, fw_t *M){
-    err(" ");
+    err("");
     if(vol < 0 || vol >= 32){ err("BAD VOLUME INDEX"); return 0; }
     const volume_t *V = diskmgr_volume(vol);
     if(!V){ err("NO SUCH VOLUME"); return 0; }
     if(V->fs != FS_FAT32){ err("NOT FAT32"); return 0; }
-    
     M->disk = V->disk; M->start = V->start; M->end = V->start + V->sectors;
     if(!rd(M, M->start)) return 0;
-    
     u32 bps = le16(sec+11);
     if(bps != 512){ err("SECTOR SIZE NOT 512"); return 0; }
     M->spc   = sec[13];
@@ -426,23 +402,20 @@ static int mount_fat(int vol, fw_t *M){
     M->fatsz = le32(sec+36);
     M->root  = le32(sec+44);
     M->fsinfo= le16(sec+48);
-    
     if(!M->spc || (M->spc & (M->spc-1))){ err("BAD CLUSTER SIZE"); return 0; }
     if(!M->nfats || !M->fatsz || !M->res){ err("BAD FAT GEOMETRY"); return 0; }
     if(M->root < 2){ err("BAD ROOT CLUSTER"); return 0; }
-    
     u32 total = le32(sec+32);
     if(!total) total = (u32)V->sectors;
     M->data = M->res + M->nfats * M->fatsz;
     if(total <= M->data){ err("BAD TOTAL SECTORS"); return 0; }
     M->nclus = (total - M->data) / M->spc;
-    if(M->nclus < 65525){ err("NOT A REAL FAT32"); return 0; }
-    
+    if(M->nclus < 10) { err("TOO SMALL FOR FAT"); return 0; } 
     if(hint[vol] < 2) hint[vol] = 2;
     return 1;
 }
 
-int fw_mountable(int vol){ 
+int fw_mountable(int vol){
     const volume_t *V = diskmgr_volume(vol);
     if(!V) return 0;
     if(V->fs == FS_FAT32) { fw_t M; return mount_fat(vol, &M); }
@@ -458,6 +431,7 @@ static u32 fat_get(fw_t *M, u32 c){
     if(!rd(M, M->start + M->res + off/512)) return 0x0FFFFFFF;
     return le32(sec + (off%512)) & 0x0FFFFFFF;
 }
+
 static int fat_set(fw_t *M, u32 c, u32 val){
     u32 off = c * 4, bo = off % 512;
     u64 base = M->start + M->res + off/512;
@@ -470,6 +444,7 @@ static int fat_set(fw_t *M, u32 c, u32 val){
     }
     return 1;
 }
+
 static u32 fat_alloc(fw_t *M, int vol){
     u32 maxc = M->nclus + 1;
     u32 first = (hint[vol] >= 2 && hint[vol] <= maxc) ? hint[vol] : 2;
@@ -488,6 +463,7 @@ static u32 fat_alloc(fw_t *M, int vol){
     }
     err("DISK FULL"); return 0;
 }
+
 static int fat_free_chain(fw_t *M, u32 c){
     for(u32 g=0; g<65536 && c>=2 && c<0x0FFFFFF8; ++g){
         u32 nx = fat_get(M, c);
@@ -496,6 +472,7 @@ static int fat_free_chain(fw_t *M, u32 c){
     }
     return 1;
 }
+
 static void fsinfo_bump(fw_t *M, int delta, u32 next){
     if(!M->fsinfo) return;
     u64 l = M->start + M->fsinfo;
@@ -517,7 +494,9 @@ static u8 cmos(u8 r){
     asm volatile("inb %1,%0": "=a"(v): "Nd"(p1));
     return v;
 }
+
 static u8 b2b(u8 v){ return (u8)((v & 0x0F) + ((v >> 4) * 10)); }
+
 static void stamp(u8 *e){
     u8 b = cmos(0x0B);
     u8 mn = cmos(2), hr = cmos(4), dd = cmos(7), mo = cmos(8), yy = cmos(9);
@@ -538,6 +517,7 @@ static int okchar(char c){
     if(c >= '0' && c <= '9') return 1;
     return c=='_' || c=='-' || c=='$' || c=='~' || c=='!' || c=='#';
 }
+
 static int name83(const char *in, u8 *out){
     for(int i=0; i<11; ++i) out[i] = ' ';
     int len = 0; while(in[len]) len++;
@@ -652,6 +632,7 @@ static void mkentry(u8 *e, const u8 *n11, u8 attr, u32 clu, u32 size){
 }
 
 static int is_sep(char c){ return c=='/' || c=='\\'; }
+
 static void strip_room(char *comp){
     int n = 0; while(comp[n]) n++;
     if(n > 5){
@@ -760,7 +741,7 @@ static int fat_create_impl(int vol, const char *path, const char *name, int isdi
     u8 ne[32];
     mkentry(ne, n11, isdir?0x10:0x20, nc, 0);
     if(!dir_put(&M, &S, ne)) return 0;
-    err(" "); return 1;
+    err(""); return 1;
 }
 
 static int fat_write_impl(int vol, const char *path, const char *name, const unsigned char *data, unsigned long len){
@@ -803,7 +784,7 @@ static int fat_write_impl(int vol, const char *path, const char *name, const uns
     u8 ne[32];
     mkentry(ne, n11, 0x20, first, (u32)len);
     if(!dir_put(&M, &S, ne)) return 0;
-    err(" "); return 1;
+    err(""); return 1;
 }
 
 long fw_read(int vol, const char *path, unsigned char *buf, unsigned long max){
@@ -815,7 +796,7 @@ long fw_read(int vol, const char *path, unsigned char *buf, unsigned long max){
         extract_name(path, name, 32);
         return asyafs_read_file(V->disk, V->start, name, buf, max);
     }
-
+    
     if(V->fs == FS_FAT32) {
         fw_t M;
         if(!mount_fat(vol, &M)) return -1;
@@ -842,105 +823,35 @@ long fw_read(int vol, const char *path, unsigned char *buf, unsigned long max){
             }
             c = fat_get(&M, c);
         }
-        err(" "); return (long)done;
+        err(""); return (long)done;
     }
     
     if(V->fs == FS_EXT2) {
-        static u8 sb[1024];
-        static u8 blk[4096];
-        static u8 ib[4096];
-        
-        if(!satasys_read(V->disk, V->start+2, 2, sb)) return -1;
-        if(le16(sb+56) != 0xEF53) return -1;
-        
-        u32 log = le32(sb+24); if(log > 2) log = 2;
-        u32 bs = 1024u << log;
-        u32 isz = le16(sb+88);
-        if(isz < 32 || isz > bs) isz = 128;
-        u32 ipg = le32(sb+40);
-        
-        #define EXT_RB(b, buf) satasys_read(V->disk, V->start + (u64)(b) * (bs/512), (int)(bs/512), (buf))
-        
-        u32 desc = (bs == 1024) ? 2 : 1;
-        static u8 gd[4096];
-        if(!EXT_RB(desc, gd)) return -1;
-        
-        u32 g = (2-1) / ipg;
-        u32 idx = (2-1) % ipg;
-        u32 itab = le32(gd + g*32 + 8);
-        u32 byte = idx * isz;
-        u32 b = itab + byte / bs;
-        u32 off = byte % bs;
-        if(!EXT_RB(b, ib)) return -1;
-        
-        u32 size = le32(ib + off + 4);
-        u32 direct[12];
-        for(int i=0; i<12; ++i) direct[i] = le32(ib + off + 40 + i*4);
-        
+        ext2_t C;
+        if(!ext2_setup(vol, &C)) return -1;
         char nm[32];
-        int len = 0; while(path && path[len]) len++;
-        int cut = -1;
-        for(int i=len-1; i>=0; --i) if(is_sep(path[i])){ cut=i; break; }
-        int nn = len - (cut+1);
-        if(nn < 1) return -1;
-        for(int i=0; i<nn && i<31; i++) nm[i] = path[cut+1+i];
-        nm[nn] = 0;
+        extract_name(path, nm, 32);
+        u32 ino = ext2_find_root_file(&C, nm);
+        if(!ino) { err("FILE NOT FOUND (EXT2)"); return -1; }
         
-        u32 found_ino = 0;
-        
-        u32 total = size / bs + ((size % bs) ? 1 : 0);
-        for(u32 bi=0; bi<total && !found_ino; ++bi){
-            u32 blk_num = (bi < 12) ? direct[bi] : 0;
-            if(!blk_num) continue;
-            if(!EXT_RB(blk_num, blk)) continue;
-            
-            u32 doff = 0;
-            while(doff + 8 <= bs){
-                u32 di = le32(blk + doff);
-                u32 rl = le16(blk + doff + 4);
-                u8 nl = blk[doff + 6];
-                if(rl < 8 || doff + rl > bs) break;
-                if(di && nl){
-                    int match = 1;
-                    for(int k=0; k<nl && k<nn; k++) {
-                        if(blk[doff+8+k] != nm[k]) { match = 0; break; }
-                    }
-                    if(match && nl == nn) {
-                        found_ino = di;
-                        break;
-                    }
-                }
-                doff += rl;
-            }
-        }
-        
-        if(!found_ino) { err("FILE NOT FOUND (EXT2)"); return -1; }
-        
-        u32 fg = (found_ino-1) / ipg;
-        u32 fidx = (found_ino-1) % ipg;
-        u32 fitab = le32(gd + fg*32 + 8);
-        u32 fbyte = fidx * isz;
-        u32 fb = fitab + fbyte / bs;
-        u32 foff = fbyte % bs;
-        static u8 fib[4096];
-        if(!EXT_RB(fb, fib)) return -1;
-        
-        u32 fsz = le32(fib + foff + 4);
+        u8 ino_buf[128];
+        if(!ext2_read_inode(&C, ino, ino_buf)) return -1;
+        u32 fsz = le32(ino_buf + 4);
         if(fsz > max) fsz = max;
         
-        u32 f_direct[12];
-        for(int i=0; i<12; ++i) f_direct[i] = le32(fib + foff + 40 + i*4);
+        u32 direct[12];
+        for(int i=0; i<12; ++i) direct[i] = le32(ino_buf + 40 + i*4);
         
         unsigned long done = 0;
-        u32 f_total = fsz / bs + ((fsz % bs) ? 1 : 0);
-        for(u32 bi=0; bi<f_total && done<fsz; ++bi){
-            u32 blk_num = (bi < 12) ? f_direct[bi] : 0;
-            if(!blk_num) { done += bs; continue; }
-            if(!EXT_RB(blk_num, blk)) return (long)done;
-            u32 want = bs;
+        u32 total = fsz / C.bs + ((fsz % C.bs) ? 1 : 0);
+        for(u32 bi=0; bi<total && done<fsz; ++bi){
+            u32 blk_num = (bi < 12) ? direct[bi] : 0;
+            if(!blk_num) { done += C.bs; continue; }
+            if(!ext2_rb(&C, blk_num, ext2_blk)) return (long)done;
+            u32 want = C.bs;
             if(done + want > fsz) want = fsz - done;
             if(done + want > max) want = max - done;
-            for(unsigned long i=0; i<want; ++i) buf[done+i] = blk[i];
+            for(unsigned long i=0; i<want; ++i) buf[done+i] = ext2_blk[i];
             done += want;
         }
         return (long)done;
@@ -967,39 +878,146 @@ static int dir_empty(fw_t *M, u32 c){
     return 1;
 }
 
-int fw_remove(int vol, const char *path){
-    fw_t M;
-    if(!mount_fat(vol, &M)) return 0;
-    char dir[96], nm[32];
-    if(!split(path, dir, 96, nm, 32)) return 0;
-    u32 dc = dir[0] ? fw_mkpath(vol, dir) : M.root;
-    if(!dc) return 0;
-    if(!mount_fat(vol, &M)) return 0;
-    strip_room(nm);
-    u8 n11[11];
-    if(!name83(nm, n11)) return 0;
-    slot_t S; u8 e[32];
-    if(!dir_find(&M, dc, n11, &S, e)){ err("NOT FOUND"); return 0; }
-    u32 c = (le32(e+26) & 0xFFFF) | ((le32(e+20) & 0xFFFF) << 16);
-    if(e[11] & 0x10){
-        if(c < 2){ err("BROKEN ROOM"); return 0; }
-        if(!dir_empty(&M, c)){ err("ROOM NOT EMPTY"); return 0; }
+static int ext2_remove_impl(int vol, const char *path, const char *name) {
+    ext2_t C;
+    if (!ext2_setup(vol, &C)) return 0;
+    u32 ino = ext2_find_root_file(&C, name);
+    if (!ino) { err("EXT2: FILE NOT FOUND"); return 0; }
+    u8 ino_buf[128];
+    if (!ext2_read_inode(&C, ino, ino_buf)) return 0;
+    for (int i = 0; i < 12; i++) {
+        u32 blk = le32(ino_buf + 40 + i * 4);
+        if (blk) {
+            u32 g = (blk - 1) / C.bpg;
+            u32 idx = (blk - 1) % C.bpg;
+            u32 bbmap = le32(ext2_gd + g * 32 + 0);
+            if (ext2_rb(&C, bbmap, ext2_bm)) {
+                ext2_bm[idx / 8] &= ~(1 << (idx % 8));
+                ext2_wb(&C, bbmap, ext2_bm);
+                u32 free_blocks = le32(ext2_gd + g * 32 + 12);
+                put32(ext2_gd + g * 32 + 12, free_blocks + 1);
+                u32 desc = (C.bs == 1024) ? 2 : 1;
+                ext2_wb(&C, desc, ext2_gd);
+            }
+        }
     }
-    u64 l = clu_lba(&M, S.clu) + S.s;
-    if(!rd(&M, l)) return 0;
-    for(int i=(int)S.idx-1; i>=0; --i){
-        if(sec[i*32+11] != 0x0F) break;
-        sec[i*32] = 0xE5;
+
+    {
+        u32 g = (ino - 1) / C.ipg;
+        u32 idx = (ino - 1) % C.ipg;
+        u32 ibmap = le32(ext2_gd + g * 32 + 4);
+        
+        if (ext2_rb(&C, ibmap, ext2_bm)) {
+            ext2_bm[idx / 8] &= ~(1 << (idx % 8));
+            ext2_wb(&C, ibmap, ext2_bm);
+            
+            u32 free_inodes = le32(ext2_gd + g * 32 + 16);
+            put32(ext2_gd + g * 32 + 16, free_inodes + 1);
+            u32 desc = (C.bs == 1024) ? 2 : 1;
+            ext2_wb(&C, desc, ext2_gd);
+        }
     }
-    sec[S.idx*32] = 0xE5;
-    if(!wr(&M, l)) return 0;
-    if(c >= 2){
-        u32 n = 0, cc = c;
-        while(cc >= 2 && cc < 0x0FFFFFF8 && n < 65536){ cc = fat_get(&M, cc); n++; }
-        if(!fat_free_chain(&M, c)) return 0;
-        fsinfo_bump(&M, (long)n, hint[vol]);
+
+    u8 root_ino[128];
+    if (!ext2_read_inode(&C, 2, root_ino)) return 0;
+    u32 root_size = le32(root_ino + 4);
+    u32 root_blocks[12];
+    for (int i = 0; i < 12; i++) root_blocks[i] = le32(root_ino + 40 + i * 4);
+
+    u32 total = root_size / C.bs + ((root_size % C.bs) ? 1 : 0);
+    for (u32 bi = 0; bi < total; ++bi) {
+        u32 blk_num = (bi < 12) ? root_blocks[bi] : 0;
+        if (!blk_num) continue;
+        if (!ext2_rb(&C, blk_num, ext2_blk)) continue;
+
+        u32 offset = 0;
+        u32 prev_offset = 0;
+        int found = 0;
+
+        while (offset + 8 <= C.bs) {
+            u32 di = le32(ext2_blk + offset);
+            u32 rl = le16(ext2_blk + offset + 4);
+            u8 nl = ext2_blk[offset + 6];
+
+            if (rl == 0) break;
+
+            if (di == ino) {
+                if (offset == 0) {
+                    put32(ext2_blk + offset, 0); 
+                } else {
+                    u32 prev_rl = le16(ext2_blk + prev_offset + 4);
+                    put16(ext2_blk + prev_offset + 4, prev_rl + rl);
+                }
+                
+                if (!ext2_wb(&C, blk_num, ext2_blk)) return 0;
+                
+                found = 1;
+                break;
+            }
+            prev_offset = offset;
+            offset += rl;
+        }
+        if (found) break;
     }
-    err(" "); return 1;
+
+    err("");
+    return 1;
+}
+
+int fw_remove(int vol, const char *path) {
+    const volume_t *V = diskmgr_volume(vol);
+    if (!V) { err("NO VOLUME"); return 0; }
+    char name[64];
+    extract_name(path, name, 64);
+    if (!name[0]) { err("BAD NAME"); return 0; }
+    if (V->fs == FS_FAT32) {
+        fw_t M;
+        if (!mount_fat(vol, &M)) return 0;
+        
+        char dir[96], nm[32];
+        if (!split(path, dir, 96, nm, 32)) return 0;
+        u32 dc = dir[0] ? fw_mkpath(vol, dir) : M.root;
+        if (!dc) return 0;
+        if (!mount_fat(vol, &M)) return 0;
+        
+        strip_room(nm);
+        u8 n11[11];
+        if (!name83(nm, n11)) return 0;
+        
+        slot_t S; u8 e[32];
+        if (!dir_find(&M, dc, n11, &S, e)) { err("NOT FOUND"); return 0; }
+        
+        u32 c = (le32(e+26) & 0xFFFF) | ((le32(e+20) & 0xFFFF) << 16);
+        if (e[11] & 0x10) {
+            if (c < 2) { err("BROKEN ROOM"); return 0; }
+            if (!dir_empty(&M, c)) { err("ROOM NOT EMPTY"); return 0; }
+        }
+        
+        u64 l = clu_lba(&M, S.clu) + S.s;
+        if (!rd(&M, l)) return 0;
+        
+        for (int i = (int)S.idx - 1; i >= 0; --i) {
+            if (sec[i*32+11] != 0x0F) break;
+            sec[i*32] = 0xE5;
+        }
+        sec[S.idx*32] = 0xE5;
+        if (!wr(&M, l)) return 0;
+        
+        if (c >= 2) {
+            u32 n = 0, cc = c;
+            while (cc >= 2 && cc < 0x0FFFFFF8 && n < 65536) { cc = fat_get(&M, cc); n++; }
+            if (!fat_free_chain(&M, c)) return 0;
+            fsinfo_bump(&M, (long)n, hint[vol]);
+        }
+        err(""); 
+        return 1;
+    } 
+    else if (V->fs == FS_EXT2) {
+        return ext2_remove_impl(vol, path, name);
+    }
+
+    err("FS NOT WRITABLE");
+    return 0;
 }
 
 unsigned long fw_free_kb(int vol){
@@ -1017,20 +1035,19 @@ unsigned long fw_free_kb(int vol){
 int fw_create(int vol, const char *path, const char *name, int isdir) {
     const volume_t *V = diskmgr_volume(vol);
     if (!V) { err("NO VOLUME"); return 0; }
-
+    
     if (V->fs == FS_ASYAFS) {
         if (isdir) { err("ASYAFS: NO DIRS YET"); return 0; }
-        err(" ");
+        err("");
         return 1;
     }
-
+    
     if (V->fs == FS_FAT32) {
         return fat_create_impl(vol, path, name, isdir);
     }
     
     if (V->fs == FS_EXT2) {
-        err(" ");
-        return 1;
+        return ext2_create_impl(vol, path, name, isdir);
     }
     
     err("FS NOT WRITABLE");
@@ -1040,16 +1057,16 @@ int fw_create(int vol, const char *path, const char *name, int isdir) {
 int fw_write(int vol, const char *path, const char *name, const unsigned char *data, unsigned long len) {
     const volume_t *V = diskmgr_volume(vol);
     if (!V) { err("NO VOLUME"); return 0; }
-
+    
     if (V->fs == FS_ASYAFS) {
         if (asyafs_write_file(V->disk, V->start, name, data, len)) {
-            err(" ");
+            err("");
             return 1;
         }
         err("ASYAFS WRITE FAIL");
         return 0;
     }
-
+    
     if (V->fs == FS_FAT32) {
         return fat_write_impl(vol, path, name, data, len);
     }

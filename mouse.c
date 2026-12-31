@@ -1,7 +1,8 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-mouse - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+mouse - APSys 00.07 */
 #include "mouse.h"
+
 typedef unsigned char  u8;
 typedef unsigned short u16;
 typedef unsigned int   u32;
@@ -71,15 +72,12 @@ static void hw_poll(void){
         if(pkt_i<3) continue;
         pkt_i=0;
         if(pkt[0]&0xC0) continue;
-        
         int nb=0;
         if(pkt[0]&1) nb|=MOUSE_B1;
         if(pkt[0]&2) nb|=MOUSE_B3;
         if(pkt[0]&4) nb|=MOUSE_B2;
-        
         int dx=(int)pkt[1] - ((pkt[0]&0x10)?256:0);
         int dy=(int)pkt[2] - ((pkt[0]&0x20)?256:0);
-        
         if(dx||dy){
             moved_flag=1;
             acc_dx+=dx; acc_dy+=dy;
@@ -99,6 +97,7 @@ static void hw_poll(void){
 
 static mouse_video_t V;
 static int have_video=0;
+
 #define CONS_COLS 128
 #define CONS_ROWS 40
 static char g_ch[CONS_ROWS][CONS_COLS];
@@ -176,13 +175,15 @@ static void cell_invert(int row,int col){
 }
 
 static int sel_on=0, sel_ar=0, sel_ac=0, sel_r=0, sel_c=0, exec_pending=0;
+
 static void sel_bounds(int *r0,int *c0,int *r1,int *c1){
     *r0=sel_ar; *c0=sel_ac; *r1=sel_r; *c1=sel_c;
-    if(*r1<*r0 || (*r1==*r0 && *c1<*c0)){
+    if (*r1<*r0 || (*r1==*r0 && *c1<*c0)){
         int t=*r0; *r0=*r1; *r1=t;
         t=*c0; *c0=*c1; *c1=t;
     }
 }
+
 static void want_build(void){
     for(int r=0;r<g_rows;++r)
         for(int c=0;c<g_cols;++c) g_want[r][c]=0;
@@ -197,6 +198,7 @@ static void want_build(void){
             if(c>=0&&c<g_cols) g_want[r][c]=1;
     }
 }
+
 static void want_apply(void){
     for(int r=0;r<g_rows;++r)
         for(int c=0;c<g_cols;++c)
@@ -205,6 +207,7 @@ static void want_apply(void){
                 g_hl[r][c]=g_want[r][c];
             }
 }
+
 static int sel_text(char *out,int max){
     if(!sel_on || max<2) return 0;
     int r0,c0,r1,c1;
@@ -278,7 +281,6 @@ void mouse_show(void){
     if(cur_x+cur_sw>(int)V.hw_w) cur_sw=(int)V.hw_w-cur_x;
     if(cur_y+cur_sh>(int)V.hw_h) cur_sh=(int)V.hw_h-cur_y;
     if(cur_sw<=0||cur_sh<=0){ cur_vis=0; return; }
-    
     u32 bpp=V.bpp/8;
     for(int r=0;r<cur_sh;++r)
         for(int c=0;c<cur_sw;++c){
@@ -300,7 +302,6 @@ void mouse_draw_plain(void){
     if(x+sw>(int)V.hw_w) sw=(int)V.hw_w-x;
     if(y+sh>(int)V.hw_h) sh=(int)V.hw_h-y;
     if(sw<=0||sh<=0) return;
-    
     u32 bpp=V.bpp/8;
     for(int r=0;r<sh;++r)
         for(int c=0;c<sw;++c){
@@ -313,6 +314,7 @@ void mouse_draw_plain(void){
 }
 
 void mouse_set_frozen(int f){ frozen=f; }
+
 void mouse_take_delta(int *dx,int *dy){
     if(dx)*dx=acc_dx;
     if(dy)*dy=acc_dy;
@@ -329,7 +331,6 @@ int mouse_init(const mouse_video_t *video){
     px=bw/2; py=bh/2;
     pkt_i=0; btn=0; present=0; frozen=0; acc_dx=0; acc_dy=0;
     btn_mask=MOUSE_B1|MOUSE_B2|MOUSE_B3;
-    
     pcmd(0xA8);
     pcmd(0x20);
     u8 cb=0;
@@ -354,7 +355,6 @@ int mouse_frame(void){
     hw_poll();
     if(!present || !have_video) return 0;
     if(!press_mask && !rel_mask && !moved_flag) return 0;
-    
     int hr=-1, hc=-1;
     if(g_on && V.hw_w && V.hw_h){
         int vx=px*(int)V.virt_w/(int)V.hw_w;
@@ -365,19 +365,14 @@ int mouse_frame(void){
             if(hr>=g_rows||hc>=g_cols){ hr=-1; hc=-1; }
         }
     }
-    
     int pe   = press_mask & btn_mask;
     int held = btn & btn_mask;
-    
     mouse_hide();
-    
     if((pe & MOUSE_B1) && hr>=0){ sel_on=1; sel_ar=sel_r=hr; sel_ac=sel_c=hc; }
     if((held & MOUSE_B1) && sel_on && hr>=0){ sel_r=hr; sel_c=hc; }
     if(pe & MOUSE_B3) sel_on=0;
     if(pe & MOUSE_B2) exec_pending=1;
-    
     if(g_on){ want_build(); want_apply(); }
-    
     mouse_show();
     return 1;
 }

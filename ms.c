@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-ms - APSys 00.05
+Copyright (c) 2027 GUILLABLOO
+ms - APSys 00.07
 MakeSpeaker, делаешь типо треки, воспроизводи на спикере! */
 
 #include "ms.h"

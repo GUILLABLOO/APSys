@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-shell - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+shell - APSys 00.07 */
 #include "shell.h"
 #include "wm.h"
 #include "task.h"
@@ -13,12 +13,16 @@ shell - APSys 00.05 */
 #include "draw.h"
 #include "power.h"
 #include "ms.h"
+#include "cs.h"
+#include "as3.h"
 
 #define APSYS_HAS_CALC   1
 #define APSYS_HAS_CHESS  1
 #define APSYS_HAS_BALLS  1
 #define APSYS_HAS_ASM    1
 #define APSYS_HAS_MS     1
+#define APSYS_HAS_CS     1
+#define APSYS_HAS_AS3    1 
 
 #define SET_ACT_QUIT 1
 #define SET_ACT_NONE 0
@@ -72,6 +76,14 @@ typedef struct {
 #if APSYS_HAS_ASM
     int  asm_mode;
 #endif
+#if APSYS_HAS_CS
+    int cs_mode;
+    cs_t cs;
+#endif
+#if APSYS_HAS_AS3
+    int as3_mode;
+    as3_ctx_t as3;
+#endif
 } term_t;
 
 static term_t terms[MAX_TERMS];
@@ -85,6 +97,26 @@ static int ctx_mode = 0, ctx_sel = -1, ctx_x = 0, ctx_y = 0;
 #define CTX_ROW 22
 #define CTX_H   (CTX_ROW * 4 + 4)
 static const char *ctx_items[4] = {"SPAWN CONSOLE","EXIT ARTHE","REBOOT","SHUTDOWN"};
+
+static void term_append(term_t *T, const char *s);
+static void term_print_line(const char *t, u8 r, u8 g, u8 b);
+static void term_print_raw(const char *t, u8 r, u8 g, u8 b);
+static void term_pump(void);
+static int tn_dec(char *b, int p, u32 v);
+static void term_print_num(const char *pre, u32 v, const char *suf, u8 r, u8 g, u8 b);
+static void term_echo(term_t *T);
+static void term_draw_colors(gui_gfx_t *g, term_t *T, int cx, int cy, int cw, int ch);
+static void shell_paint_bg(gui_gfx_t *g);
+static void shell_present(gui_gfx_t *g);
+static void term_draw(gui_gfx_t *g, wm_window_t *W);
+static int term_slot_free(int i);
+static void spawn_console(void);
+static int term_is_anim(term_t *T);
+static int any_demo(int skip);
+static void redraw_demos(gui_gfx_t *g, int skip);
+static int win_overlap(wm_window_t *A, wm_window_t *B);
+static int demo_covered(int skip);
+static void redraw_anim(gui_gfx_t *g, int skip);
 
 static void ctx_menu_draw(gui_gfx_t *g, int x, int y, int sel) {
     g->rect(x+4, y+4, CTX_W, CTX_H, 25, 25, 28);
@@ -123,6 +155,12 @@ static void term_reset(term_t *T) {
 #endif
 #if APSYS_HAS_ASM
     T->asm_mode=0;
+#endif
+#if APSYS_HAS_CS
+    T->cs_mode = 0;
+#endif
+#if APSYS_HAS_AS3
+    T->as3_mode = 0;
 #endif
 }
 
@@ -196,26 +234,21 @@ static void term_draw_colors(gui_gfx_t *g, term_t *T, int cx, int cy, int cw, in
     if (chi<1) chi=1;
     u32 base = 12345u + (u32)T->colors_frame * 2654435761u;
     for (int gy=0;gy<GH;++gy)
-    for (int gx=0;gx<GW;++gx) {
-        u32 s = base + (u32)(gy*GW+gx)*1103515245u;
-        s = s*1103515245u + 12345u;
-        u8 r=(u8)((s>>16)&0xFF), gr=(u8)((s>>8)&0xFF), b=(u8)(s&0xFF);
-        int x=cx+gx*cwi, y=cy+gy*chi;
-        int w=cwi, h=chi;
-        if (x+w>cx+cw) w=cx+cw-x;
-        if (y+h>cy+ch) h=cy+ch-y;
-        if (w>0 && h>0) g->rect(x,y,w,h,r,gr,b);
-    }
+        for (int gx=0;gx<GW;++gx) {
+            u32 s = base + (u32)(gy*GW+gx)*1103515245u;
+            s = s*1103515245u + 12345u;
+            u8 r=(u8)((s>>16)&0xFF), gr=(u8)((s>>8)&0xFF), b=(u8)(s&0xFF);
+            int x=cx+gx*cwi, y=cy+gy*chi;
+            int w=cwi, h=chi;
+            if (x+w>cx+cw) w=cx+cw-x;
+            if (y+h>cy+ch) h=cy+ch-y;
+            if (w>0 && h>0) g->rect(x,y,w,h,r,gr,b);
+        }
     T->colors_frame++;
 }
 
-static void shell_paint_bg(gui_gfx_t *g){
-    settings_wallpaper(g);
-}
-
-static void shell_present(gui_gfx_t *g){
-    g->present();
-}
+static void shell_paint_bg(gui_gfx_t *g){ settings_wallpaper(g); }
+static void shell_present(gui_gfx_t *g){ g->present(); }
 
 static void term_draw(gui_gfx_t *g, wm_window_t *W) {
     term_t *T=(term_t*)W->user;
@@ -242,16 +275,23 @@ static void term_draw(gui_gfx_t *g, wm_window_t *W) {
 #if APSYS_HAS_CHESS
     if (T->chess_mode) { chess_draw(&T->ch, g, cx, cy, cw, chh); return; }
 #endif
-#if APSYS_HAS_CALC
-    if (T->calc_mode)  { calc_draw(&T->c, g, cx, cy, cw, chh); return; }
+#if APSYS_HAS_CS
+    if (T->cs_mode) { cs_tick(&T->cs); cs_draw(&T->cs, g, cx, cy, cw, chh); return; }
 #endif
-    if (T->jaro_mode)  { jaro_draw(&T->j, g, cx, cy, cw, chh); return; }
+#if APSYS_HAS_AS3
+    if (T->as3_mode) { as3_tick(&T->as3); as3_draw(&T->as3, g, cx, cy, cw, chh); return; }
+#endif
+#if APSYS_HAS_CALC
+    if (T->calc_mode) { calc_draw(&T->c, g, cx, cy, cw, chh); return; }
+#endif
+    if (T->jaro_mode) { jaro_draw(&T->j, g, cx, cy, cw, chh); return; }
     if (T->colors_mode){ term_draw_colors(g,T,cx,cy,cw,chh); return; }
     if (T->cube_mode) {
         if (T->cube_is_4d) cube_draw_4d_window(g,cx,cy,cw,chh,&T->cube_frame);
         else               cube_draw_window(g,cx,cy,cw,chh,&T->cube_frame);
         return;
     }
+
     g->rect(cx,cy,cw,chh,255,255,255);
     int cols=cw/8, rows=(chh-18)/18;
     if (cols>TERM_COLS) cols=TERM_COLS;
@@ -309,6 +349,12 @@ static int term_is_anim(term_t *T) {
 #if APSYS_HAS_BALLS
     if (T->balls_mode) return 1;
 #endif
+#if APSYS_HAS_CS
+    if (T->cs_mode) return 1;
+#endif
+#if APSYS_HAS_AS3
+    if (T->as3_mode) return 1;
+#endif
     return 0;
 }
 
@@ -331,6 +377,12 @@ static void redraw_demos(gui_gfx_t *g, int skip) {
         if (!term_is_anim(T)) continue;
 #if APSYS_HAS_BALLS
         if (T->balls_mode) balls_tick(&T->b);
+#endif
+#if APSYS_HAS_CS
+        if (T->cs_mode) cs_tick(&T->cs);
+#endif
+#if APSYS_HAS_AS3
+        if (T->as3_mode) as3_tick(&T->as3);
 #endif
 #if APSYS_HAS_MS
         if (T->ms_mode) ms_tick(&T->ms);
@@ -374,10 +426,12 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
     mv.virt_w=g->virt_w; mv.virt_h=g->virt_h;
     mv.bg_r=24; mv.bg_g=26; mv.bg_b=32;
     mv.rect=g->rect; mv.glyph=g->ch;
+
     mouse_init(&mv);
     mouse_enable_buttons(MOUSE_B1|MOUSE_B2|MOUSE_B3);
     shell_g = g;
     settings_load_cfg();
+
     tctx.mem_lower_kb=mem_lo; tctx.mem_upper_kb=mem_hi;
     tctx.virt_w=g->virt_w; tctx.virt_h=g->virt_h;
     tctx.hw_w=g->hw_w;     tctx.hw_h=g->hw_h;
@@ -387,17 +441,22 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
     tctx.print_raw =term_print_raw;
     tctx.pump      =term_pump;
     tctx.signal=0;
+
     for (int i=0;i<MAX_TERMS;++i) term_reset(&terms[i]);
+
     g->enable_bb();
     wm_set_content_cb(term_draw);
     task_init(g,(int)g->virt_w,(int)g->virt_h);
     task_set_curtain(0);
     spawn_console();
+
     int structural=1, task_dirty=0;
     int mode=0, mode_id=-1, mode_edges=0;
     int curtain_mode=0;
     int last_sec=task_second();
+
     shell_paint_bg(g); wm_draw(g); task_draw(); shell_present(g); mouse_draw_plain();
+
     for (;;) {
         mouse_update();
         int pressed=mouse_pressed(), released=mouse_released(), moved=mouse_moved();
@@ -411,10 +470,12 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
         if (sec_changed) last_sec=sec;
         int dx=0,dy=0;
         mouse_take_delta(&dx,&dy);
+
         if (!pressed && !released && !moved && !key && !sec_changed && !anim && !dx && !dy) {
             asm volatile("pause");
             continue;
         }
+
         if (pressed) {
             if (kill_mode && (pressed & MOUSE_B1)) {
                 int part=0, wid=wm_hit(vx,vy,&part);
@@ -466,6 +527,11 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
 #if APSYS_HAS_BALLS
                             if (FT->balls_mode) { balls_click(&FT->b, vx-ccx, vy-ccy); used=1; }
 #endif
+#if APSYS_HAS_AS3
+                            if (FT->as3_mode) { 
+                                if (as3_click(&FT->as3, vx-ccx, vy-ccy)) used=1; 
+                            }
+#endif
                             if (used) structural=1;
                         }
                     }
@@ -493,11 +559,13 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
                 }
             }
         }
+
         if (curtain_mode) {
             int idx=-1;
             task_curtain_hit(vx,vy,&idx);
             if (idx!=task_curtain_sel()) { task_set_curtain_sel(idx); task_dirty=1; }
         }
+
         if (ctx_mode) {
             int s=-1;
             if (vx>=ctx_x && vx<ctx_x+CTX_W && vy>=ctx_y && vy<ctx_y+CTX_H) {
@@ -506,8 +574,10 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
             }
             if (s!=ctx_sel) { ctx_sel=s; structural=1; }
         }
+
         if (mode==1 && (dx||dy)) wm_move_delta(mode_id,dx,dy);
         if (mode==2 && (dx||dy)) wm_resize_edges(mode_id,mode_edges,dx,dy);
+
         if ((mb & MOUSE_B1) && !mode && !kill_mode) {
             wm_window_t *TW = wm_top();
             term_t *TT = TW ? (term_t*)TW->user : 0;
@@ -522,11 +592,15 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
                 }
             }
         }
+
         if (released) {
             if (released & MOUSE_B1) {
                 wm_window_t *TW = wm_top();
                 term_t *TT = TW ? (term_t*)TW->user : 0;
                 if (TT && TT->draw_mode) TT->dr.drawing = 0;
+#if APSYS_HAS_AS3
+                if (TT && TT->as3_mode) as3_release(&TT->as3);
+#endif
             }
             if (curtain_mode && (released & MOUSE_B3)) {
                 curtain_mode=0;
@@ -548,11 +622,13 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
             if (mode==1 && (released & MOUSE_B3)) { mode=0; mouse_set_frozen(0); wm_set_skip(-1); structural=1; }
             if (mode==2 && (released & MOUSE_B2)) { mode=0; wm_set_skip(-1); structural=1; }
         }
+
         if (key) {
             wm_window_t *W=wm_top();
             term_t *T=W?(term_t*)W->user:0;
             int demo = T && (T->colors_mode || T->cube_mode);
             int handled = 0;
+
 #if APSYS_HAS_BALLS
             if (!handled && T && T->balls_mode) {
                 key_modifiers_t mm; key_get_modifiers(&mm);
@@ -600,6 +676,23 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
                 handled = 1;
             }
 #endif
+#if APSYS_HAS_CS
+            if (!handled && T && T->cs_mode) {
+                key_modifiers_t mm; key_get_modifiers(&mm);
+                if (cs_key(&T->cs, key, mm.ctrl)) T->cs_mode = 0;
+                handled = 1;
+            }
+#endif
+#if APSYS_HAS_AS3
+if (!handled && T && T->as3_mode) {
+    key_modifiers_t mm; key_get_modifiers(&mm);
+    if (as3_key(&T->as3, key, mm.ctrl, mm.shift)) {
+        T->as3_mode = 0;
+    }
+    handled = 1;
+}
+#endif
+
             if (handled) {
                 structural=1;
             } else if (demo) {
@@ -623,6 +716,7 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
                     exec_term=0;
                     for (int i=0;i<TERM_COLS;++i) T->input[i]=0;
                     T->len=0; T->cursor=0;
+
                     if (sig==ASYXBOX_SIGNAL_SWITCH_TERMINAL) return 1;
                     if (sig==ASYXBOX_SIGNAL_SWITCH_ARTHE) {
                         while (wm_count()>0) {
@@ -653,13 +747,22 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
                     if (sig==ASYXBOX_SIGNAL_OPEN_BALLS) { balls_init(&T->b); T->balls_mode=1; }
 #endif
 #if APSYS_HAS_MS
-                    if (sig==ASYXBOX_SIGNAL_OPEN_MS) { 
-                        ms_init(&T->ms); 
+                    if (sig==ASYXBOX_SIGNAL_OPEN_MS) {
+                        ms_init(&T->ms);
                         if (tctx.edit_name[0]) {
                             ms_load(&T->ms, tctx.edit_vol, tctx.edit_path, tctx.edit_name);
                         }
-                        T->ms_mode=1; 
+                        T->ms_mode=1;
                     }
+#endif
+#if APSYS_HAS_CS
+                    if (sig==ASYXBOX_SIGNAL_OPEN_CS) { cs_init(&T->cs); T->cs_mode=1; }
+#endif
+#if APSYS_HAS_AS3
+if (sig==ASYXBOX_SIGNAL_OPEN_AS3) {
+    as3_init(&T->as3);
+    T->as3_mode=1;
+}
 #endif
                     if (sig==ASYXBOX_SIGNAL_OPEN_SETTINGS) { settings_init(&T->st); T->settings_mode=1; }
                     if (sig==ASYXBOX_SIGNAL_OPEN_DRAW) { draw_init(&T->dr); T->draw_mode = 1; }
@@ -687,6 +790,7 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
                 }
             }
         }
+
         if (structural) {
             shell_paint_bg(g);
             wm_draw(g);
@@ -702,27 +806,31 @@ int shell_run(gui_gfx_t *g, u32 mem_lo, u32 mem_hi) {
             task_draw();
             task_dirty=0;
         }
+
         shell_present(g);
+
         if (mode) {
             wm_window_t *W=wm_find(mode_id);
             if (W) wm_rubber(g,W);
         }
+
         mouse_draw_plain();
+
         if (kill_mode) {
             int sw=12, sh=19;
             if (mx+sw>(int)g->hw_w) sw=(int)g->hw_w-mx;
             if (my+sh>(int)g->hw_h) sh=(int)g->hw_h-my;
             u32 bpp=g->bpp/8;
             for (int r=0;r<sh;++r)
-            for (int c=0;c<sw;++c) {
-                int on=(r==c)||(r+1==sw-c);
-                if (r==sh/2||c==sw/2) on=1;
-                if (!on) continue;
-                u32 off=(u32)(my+r)*g->pitch+(u32)(mx+c)*bpp;
-                g->vram[off+0]=(u8)(255-g->vram[off+0]);
-                g->vram[off+1]=(u8)(255-g->vram[off+1]);
-                g->vram[off+2]=(u8)(255-g->vram[off+2]);
-            }
+                for (int c=0;c<sw;++c) {
+                    int on=(r==c)||(r+1==sw-c);
+                    if (r==sh/2||c==sw/2) on=1;
+                    if (!on) continue;
+                    u32 off=(u32)(my+r)*g->pitch+(u32)(mx+c)*bpp;
+                    g->vram[off+0]=(u8)(255-g->vram[off+0]);
+                    g->vram[off+1]=(u8)(255-g->vram[off+1]);
+                    g->vram[off+2]=(u8)(255-g->vram[off+2]);
+                }
         }
         asm volatile("pause");
     }

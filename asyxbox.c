@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-asyxbox - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+asyxbox - APSys 00.07 */
 #include "asyxbox.h"
 #include "hda.h"
 #include "satasys.h"
@@ -15,6 +15,8 @@ asyxbox - APSys 00.05 */
 #include "settings.h"
 #include "draw.h"
 #include "power.h"
+#include "cs.h"
+#include "as3.h"
 
 #define APSYS_FATWR       1
 #define APSYS_FSS_DIRWALK 1
@@ -31,6 +33,9 @@ asyxbox - APSys 00.05 */
 #ifndef ASYXBOX_SIGNAL_OPEN_BALLS
 #define ASYXBOX_SIGNAL_OPEN_BALLS 10
 #endif
+#ifndef ASYXBOX_SIGNAL_OPEN_AS3
+#define ASYXBOX_SIGNAL_OPEN_AS3   17
+#endif
 
 typedef unsigned short uint16_t;
 
@@ -41,6 +46,10 @@ static inline void ab_outl(uint16_t p,uint32_t v){ asm volatile("outl %0,%1":: "
 static inline uint32_t ab_inl(uint16_t p){ uint32_t r; asm volatile("inl %1,%0": "=a"(r): "Nd"(p)); return r; }
 
 #define NAVMAX 96
+
+int g_as3_edit_vol = -1;
+char g_as3_edit_path[96] = "";
+char g_as3_edit_name[32] = "";
 
 static char to_lower(char c){ if(c>='A'&&c<='Z')return c+32; return c; }
 static int  slen(const char*s){ int n=0; while(s&&s[n])n++; return n; }
@@ -538,15 +547,14 @@ static void cmd_ce(asyxbox_ctx_t*ctx,const char*cmd,int len){
     if(full[0]){ show[q++]='/'; q=str_app(show,q,full); }
     show[q]=0;
 #if APSYS_FATWR
-    if(fw_mountable(v)){
-        if(fw_create(v,p,name,isd)){
-            ctx->print_line(isd?"CREATED ROOM ON DISK:":"CREATED FILE ON DISK:",120,240,140);
-            ctx->print_line(show,220,220,220);
-            return;
-        }
-        ctx->print_line(fw_err(),240,110,110);
+if(fw_mountable(v)){
+    if(fw_create(v, p, name, isd)){ 
+        ctx->print_line(isd?"CREATED ROOM ON DISK: ":"CREATED FILE ON DISK: ",120,240,140);
         return;
     }
+    ctx->print_line(fw_err(),240,110,110);
+    return;
+}
 #endif
     int dir=roomfs_mkpath(v,p);
     if(dir<0){
@@ -696,6 +704,34 @@ static void cmd_ms(asyxbox_ctx_t *ctx, const char *cmd, int len) {
     ctx->print_line("OPENING MAKESPEAKER...", 255, 220, 90);
 }
 
+static void cmd_as3(asyxbox_ctx_t *ctx, const char *cmd, int len) {
+    ctx->signal = ASYXBOX_SIGNAL_OPEN_AS3;
+    
+    char from[NAVMAX], name[64];
+    int fn = parse_named_arg(cmd, len, "from", from, NAVMAX);
+    int nn = parse_named_arg(cmd, len, "name", name, 64);
+    
+    if (nn > 0) {
+        char p[NAVMAX]; int err;
+        int v = nav_resolve(fn > 0 ? from : "", p, NAVMAX, &err);
+        
+        g_as3_edit_vol = v;
+        scopy(g_as3_edit_path, p, 96);
+        scopy(g_as3_edit_name, name, 32);
+        
+        ctx->edit_vol = v;
+        scopy(ctx->edit_path, p, 96);
+        scopy(ctx->edit_name, name, 32);
+        ctx->print_line("LOADING SCENE FROM DISK...", 120, 240, 140);
+    } else {
+        g_as3_edit_vol = -1;
+        g_as3_edit_path[0] = 0;
+        g_as3_edit_name[0] = 0;
+        
+        ctx->print_line("OPENING EMPTY SCENE...", 255, 220, 90);
+    }
+}
+
 static void cmd_jaro(asyxbox_ctx_t*ctx,const char*cmd,int len){
     nav_init();
     char from[NAVMAX],name[40];
@@ -744,11 +780,15 @@ static void cmd_settings(asyxbox_ctx_t*ctx){
     ctx->signal=ASYXBOX_SIGNAL_OPEN_SETTINGS;
     ctx->print_line("OPENING SETTINGS...",255,220,90);
 }
+static void cmd_cs(asyxbox_ctx_t*ctx){
+    ctx->signal=ASYXBOX_SIGNAL_OPEN_CS;
+    ctx->print_line("OPENING CHRISTMAS...",255,220,90);
+}
 
 static void cmd_cots(asyxbox_ctx_t*ctx){
-    ctx->print_line("BY GUILLABLOO - 2026",255,220,90);
+    ctx->print_line("BY GUILLABLOO - 2027",255,220,90);
     ctx->print_line("-=Special thanks=-",255,220,90);
-    ctx->print_line("not_it_cal/tinwo1225, aero_wx.0, igipiga",255,220,90);
+    ctx->print_line("not_it_cal/tinwo1225, aero_wx.0, igipipa",255,220,90);
     ctx->print_line("and monitor_shinco_y198_hp8",255,220,90);
 }
 
@@ -793,7 +833,7 @@ static void cmd_sysinfo(asyxbox_ctx_t*ctx){
     nav_init();
     uint32_t mb=(ctx->mem_lower_kb+ctx->mem_upper_kb)/1024+1;
     ctx->print_line("--- APSYS/ASYA OPERATING SYSTEM SI ---",120,210,255);
-    ctx->print_line("OSv     : APSYS 00.05",220,220,220);
+    ctx->print_line("OSv     : APSYS 00.07",220,220,220);
     ctx->print_line("KERNEL  : APSYS KERNEL (x86)",220,220,220);
     ctx->print_line("SHELL   : ASYXBOX Shell",220,220,220);
     ctx->print_num("MEMORY  : ",mb," MB DETECTED",120,240,140);
@@ -877,7 +917,8 @@ int asyxbox_exec(const char*cmd,int len,asyxbox_ctx_t*ctx){
     if(word_cmd(c,cl,"asm"))  { asmxbox_cmd(ctx,c,cl);     return 0; }
     if(word_cmd(c,cl,"asb"))  { asb_cmd(ctx,c,cl);         return 0; }
     if(word_cmd(c,cl,"fsc"))  { fsc_cmd(ctx,c,cl);         return 0; }
-    if (word_cmd(c, cl, "ms")) { cmd_ms(ctx, c, cl); return 0; }
+    if(word_cmd(c,cl,"as3"))  { cmd_as3(ctx,c,cl);         return 0; }
+    if(word_cmd(c,cl,"ms"))   { cmd_ms(ctx,c,cl);          return 0; }
 
     int k=cl<2?cl:2;
     if      (cmd_match(c,k,'h','p')) cmd_help(ctx);
@@ -894,6 +935,7 @@ int asyxbox_exec(const char*cmd,int len,asyxbox_ctx_t*ctx){
     else if (cmd_match(c,k,'p','t')) cmd_print(ctx,c,cl);
     else if (cmd_match(c,k,'c','r')) cmd_clear(ctx);
     else if (cmd_match(c,k,'c','o')) cmd_colors(ctx);
+    else if (cmd_match(c,k,'c','s')) cmd_cs(ctx);
 #if APSYS_FATWR
     else if (cmd_match(c,k,'w','t')) cmd_wt(ctx,c,cl);
 #endif

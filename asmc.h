@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-asmc - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+asmc - APSys 00.07 */
 
 #ifndef ASMC_H
 #define ASMC_H

@@ -1,7 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-diskmgr - APSys 00.05 */
-
+Copyright (c) 2027 GUILLABLOO
+diskmgr - APSys 00.07 */
 #ifndef DISKMGR_H
 #define DISKMGR_H
 
@@ -19,7 +18,7 @@ typedef struct {
 void diskmgr_ensure(void);
 int  diskmgr_volume_count(void);
 const volume_t *diskmgr_volume(int i);
-void diskmgr_redetect(int vol);
 int  diskmgr_vol_geom(int vol, int *port, unsigned long *start, unsigned long *sectors);
+void diskmgr_redetect(int vol);
 
 #endif

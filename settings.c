@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-settings - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+settings - APSys 00.07 */
 
 #include "settings.h"
 #include "key.h"
@@ -406,11 +406,11 @@ void settings_draw(settings_t *S, gui_gfx_t *g, int cx, int cy, int cw, int ch){
         g->str("LEFT/RIGHT OR CLICK TO CHANGE", rx, ry+60, 150,150,170);
     } else {
         const char *about[6] = {
-            "APSYS v00.05 ",
+            "APSYS v00.07 ",
             "Creator : GUILLABLOO ",
             "-=Special thanks=-",
             "not_it_cal\tinwo1225 , aero_wx.0,",
-            "igipiga and monitor_shinco_y198_hp8 ",
+            "igipipa and monitor_shinco_y198_hp8 ",
             "(TikTok : @GUILLABLOO ) "
         };
         for(int i=0;i<6;i++)

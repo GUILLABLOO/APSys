@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-roomfs - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+roomfs - APSys 00.07 */
 #include "roomfs.h"
 #include "diskmgr.h"
 #include "fss.h"

@@ -1,6 +1,6 @@
 # SPDX-License-Identifier: GPL-3.0-or-later
-# Copyright (c) 2026 GUILLABLOO
-# Makefile - APSys 00.05
+# Copyright (c) 2027 GUILLABLOO
+# Makefile - APSys 00.07
 
 # MakeFile APSys, ничего больше ;)
 
@@ -20,10 +20,10 @@ ASMFLAGS = -f elf32
 BUILD_DIR   = build
 ISO_DIR     = iso
 KERNEL_BIN  = $(BUILD_DIR)/apsys_kernel.bin
-ISO_IMAGE   = APSys0005.iso
+ISO_IMAGE   = APSys0007.iso
 
 SRC_ASM = boot.asm
-SRC_C   = kernel.c key.c asyxbox.c sound.c hda.c ms.c colors.c roomfs.c fatwr.c asb.c draw.c settings.c power.c asyafs.c fsc.c asmc.c asmxbox.c jaro.c calc.c balls.c chess.c mouse.c wm.c cube.c task.c shell.c satasys.c diskmgr.c fss.c
+SRC_C   = kernel.c key.c asyxbox.c sound.c hda.c ms.c colors.c roomfs.c fatwr.c asb.c draw.c as3.c cs.c settings.c power.c asyafs.c fsc.c asmc.c asmxbox.c jaro.c calc.c balls.c chess.c mouse.c wm.c cube.c task.c shell.c satasys.c diskmgr.c fss.c
 OBJ_ASM = $(BUILD_DIR)/boot.o
 OBJ_C   = $(BUILD_DIR)/kernel.o $(BUILD_DIR)/key.o $(BUILD_DIR)/asyxbox.o \
           $(BUILD_DIR)/sound.o $(BUILD_DIR)/hda.o $(BUILD_DIR)/mouse.o \
@@ -33,7 +33,7 @@ OBJ_C   = $(BUILD_DIR)/kernel.o $(BUILD_DIR)/key.o $(BUILD_DIR)/asyxbox.o \
           $(BUILD_DIR)/fatwr.o $(BUILD_DIR)/jaro.o $(BUILD_DIR)/calc.o $(BUILD_DIR)/chess.o \
           $(BUILD_DIR)/balls.o $(BUILD_DIR)/asmxbox.o $(BUILD_DIR)/asmc.o $(BUILD_DIR)/asb.o \
           $(BUILD_DIR)/fsc.o $(BUILD_DIR)/settings.o $(BUILD_DIR)/draw.o $(BUILD_DIR)/asyafs.o \
-          $(BUILD_DIR)/power.o $(BUILD_DIR)/ms.o
+          $(BUILD_DIR)/power.o $(BUILD_DIR)/ms.o $(BUILD_DIR)/cs.o $(BUILD_DIR)/as3.o
 
 .PHONY: all clean run run-hda iso dirs
 
@@ -63,14 +63,14 @@ bootblobs.h: build/mbr.bin build/stage1.bin
 	   od -An -v -tu1 build/stage1.bin | awk '{for(i=1;i<=NF;i++){printf "%s,",$$i; if(++c%16==0)printf "\n"}} END{if(c%16)printf "\n"}'; \
 	   echo "};"; } > bootblobs.h
 
-$(BUILD_DIR)/%.o: %.c key.h asyxbox.h sound.h hda.h ms.h settings.h mouse.h gui.h wm.h task.h draw.h power.h shell.h asyafs.h fsc.h balls.h asb.h asmc.h asmxbox.h fss.h calc.h chess.h jaro.h colors.h diskmgr.h cube.h | dirs
+$(BUILD_DIR)/%.o: %.c key.h asyxbox.h sound.h hda.h ms.h settings.h mouse.h gui.h wm.h as3.h cs.h task.h draw.h power.h shell.h asyafs.h fsc.h balls.h asb.h asmc.h asmxbox.h fss.h calc.h chess.h jaro.h colors.h diskmgr.h cube.h | dirs
 	$(CC) $(CFLAGS) -c $< -o $@
 
 $(KERNEL_BIN): $(OBJ_ASM) $(OBJ_C) linker.ld | dirs
 	$(LD) $(LDFLAGS) $(OBJ_ASM) $(OBJ_C) -o $@
 
 $(ISO_DIR)/boot/grub/grub.cfg: Makefile | dirs
-	@echo 'set timeout=1' > $@
+	@echo 'set timeout=0' > $@
 	@echo 'set default=0' >> $@
 	@echo 'insmod all_video' >> $@
 	@echo 'set gfxpayload=1024x768x32' >> $@

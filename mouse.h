@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-mouse - APSys 00.05 */
+Copyright (c) 2027 GUILLABLOO
+mouse - APSys 00.07 */
 
 #ifndef MOUSE_H
 #define MOUSE_H
@@ -25,6 +25,7 @@ void mouse_cons_setup(int top, int cell_w, int cell_h);
 void mouse_enable_buttons(int mask);
 void mouse_note_char(unsigned char c, int x, int y, unsigned char r, unsigned char g, unsigned char b);
 void mouse_note_clear(int x, int y, int w, int h);
+void mouse_move_delta(int dx, int dy);
 
 int  mouse_frame(void);
 int  mouse_take_exec(char *out, int max);

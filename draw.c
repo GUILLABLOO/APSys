@@ -1,6 +1,6 @@
 /* SPDX-License-Identifier: GPL-3.0-or-later
-Copyright (c) 2026 GUILLABLOO
-draw - APSys 00.05
+Copyright (c) 2027 GUILLABLOO
+draw - APSys 00.07
 РИСОВАЛОЧКАААААААААААААААА :D, маленькая */
 #include "draw.h"
 #include "key.h"
